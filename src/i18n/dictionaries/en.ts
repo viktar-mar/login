@@ -8,8 +8,10 @@ export const en = {
     dashboard: "Dashboard",
     profile: "Profile",
     signOut: "Sign out",
+    signOutEverywhere: "Sign out on all devices",
   },
   auth: {
+    formLabel: "Authentication",
     signIn: "Sign in",
     signUp: "Sign up",
     email: "Email address",
@@ -73,19 +75,30 @@ export const en = {
     avatarUrl: "Avatar URL",
     save: "Save changes",
     saved: "Profile updated.",
+    unavailable:
+      "We couldn't load your profile. Reload the page or contact support if the problem persists.",
   },
   validation: {
     reviewFields: "Review the highlighted fields and try again.",
     emailRequired: "Enter your email address.",
     emailInvalid: "Enter a valid email address.",
     passwordRequired: "Enter your password.",
-    passwordMinLength: "Your password must be at least 8 characters.",
+    passwordMinLength: "Your password must be at least {min} characters.",
     passwordMismatch: "Passwords do not match.",
     displayNameTooLong: "Display name is too long.",
     displayNameRequired: "Enter a display name.",
     avatarUrlInvalid: "Enter a valid avatar URL.",
   },
   errors: {
+    oauthFailed:
+      "We couldn't sign you in with that provider. Try again or choose another sign-in method.",
+    providerUnavailable:
+      "This sign-in method is unavailable. Try another method or come back later.",
+    weakPassword: "Choose a stronger password.",
+    samePassword: "Choose a password different from your current one.",
+    passwordChangedSignOutFailed:
+      "Your password was changed. Some devices may still be signed in. Try signing out on all devices again.",
+    rateLimited: "Too many attempts. Please wait before trying again.",
     generic: "Something went wrong. Please try again.",
     invalidCredentials: "Incorrect email or password.",
     emailAlreadyRegistered: "An account already exists for this email.",

@@ -7,17 +7,9 @@ import { I18nProvider } from "@/i18n/provider";
 import { getDictionary } from "@/i18n/server";
 import { EmailForm, type EmailFormMode } from "./email-form";
 
-vi.hoisted(() => {
-  Object.assign(process.env, {
-    NEXT_PUBLIC_SUPABASE_URL: "https://project.example",
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_key",
-    NEXT_PUBLIC_SITE_URL: "https://app.example",
-    NEXT_PUBLIC_AUTH_PROVIDERS: "google,github",
-    NEXT_PUBLIC_ENABLE_EMAIL_AUTH: "true",
-  });
-});
-
 const actions = vi.hoisted(() => ({
+  signOutAction: vi.fn(),
+  signOutEverywhereAction: vi.fn(),
   loginAction: vi.fn(),
   signupAction: vi.fn(),
   forgotPasswordAction: vi.fn(),
@@ -201,6 +193,10 @@ it("associates localized field errors with their inputs", async () => {
     confirmationError.id,
   );
   expect(screen.queryByText("raw email error")).not.toBeInTheDocument();
+  expect(screen.getByRole("form", { name: "Аутентификация" })).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Проверьте выделенные поля",
+  );
 });
 
 it("announces the same neutral recovery result regardless of account existence", async () => {
@@ -241,6 +237,28 @@ it("disables submission while the selected action is pending", async () => {
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled(),
   );
+});
+
+it("offers sign-out instead of resubmitting a password that already changed", async () => {
+  const user = userEvent.setup();
+  actions.updatePasswordAction.mockResolvedValue({
+    status: "error",
+    code: "password_changed_signout_failed",
+  });
+  renderForm("update");
+  await user.type(screen.getByLabelText("New password"), "new-password");
+  await user.type(screen.getByLabelText("Confirm password"), "new-password");
+  await user.click(screen.getByRole("button", { name: "Update password" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Your password was changed",
+  );
+  expect(screen.queryByLabelText("New password")).not.toBeInTheDocument();
+  await user.click(
+    screen.getByRole("button", { name: "Sign out on all devices" }),
+  );
+  expect(actions.signOutEverywhereAction).toHaveBeenCalledOnce();
+  expect(actions.signOutAction).not.toHaveBeenCalled();
+  expect(actions.updatePasswordAction).toHaveBeenCalledOnce();
 });
 
 it("renders no email form when email authentication is disabled", () => {

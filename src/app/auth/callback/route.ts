@@ -1,33 +1,24 @@
-import { NextResponse } from "next/server";
-import { publicEnv } from "@/config/env";
 import { siteConfig } from "@/config/site";
-import { privateAuthResponse } from "@/lib/auth/private-response";
+import { authLinkRedirect } from "@/lib/auth/link-redirect";
 import { safeNextPath } from "@/lib/navigation/safe-next";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-function redirectTo(path: string, error?: "invalid_link") {
-  const destination = new URL(publicEnv.siteUrl);
-  const localTarget = new URL(path, publicEnv.siteUrl);
-
-  destination.pathname = localTarget.pathname;
-  destination.search = "";
-  destination.hash = localTarget.hash;
-
-  if (error) {
-    destination.searchParams.set("error", error);
-  } else {
-    destination.search = localTarget.search;
-  }
-
-  return privateAuthResponse(NextResponse.redirect(destination));
-}
+const invalidLink = "/login?error=invalid_link";
 
 export async function GET(request: Request) {
   const searchParams = new URL(request.url).searchParams;
   const codes = searchParams.getAll("code");
 
-  if (codes.length !== 1 || !codes[0]) {
-    return redirectTo("/login", "invalid_link");
+  if (searchParams.has("error") || searchParams.has("error_code")) {
+    const recovery =
+      searchParams.get("next") === "/update-password" ||
+      searchParams.get("error_code") === "otp_expired";
+    return authLinkRedirect(
+      recovery ? invalidLink : "/login?error=oauth_failed",
+    );
+  }
+  if (codes.length !== 1 || !codes[0].trim()) {
+    return authLinkRedirect(invalidLink);
   }
 
   const nextValues = searchParams.getAll("next");
@@ -38,14 +29,16 @@ export async function GET(request: Request) {
 
   try {
     const supabase = await createServerSupabaseClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(codes[0]);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(
+      codes[0],
+    );
 
-    if (error) {
-      return redirectTo("/login", "invalid_link");
+    if (error || !data.session || !data.user?.id) {
+      return authLinkRedirect(invalidLink);
     }
   } catch {
-    return redirectTo("/login", "invalid_link");
+    return authLinkRedirect(invalidLink);
   }
 
-  return redirectTo(next);
+  return authLinkRedirect(next);
 }

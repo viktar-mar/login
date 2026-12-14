@@ -2,7 +2,7 @@ import { z } from "zod";
 import { authConfig } from "@/config/auth";
 import type { AuthProvider } from "@/config/env-schema";
 
-const emailSchema = z.string().trim().email();
+const emailSchema = z.string().trim().pipe(z.email());
 const passwordSchema = z.string().min(authConfig.passwordMinLength);
 const nextSchema = z.string().optional();
 

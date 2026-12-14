@@ -32,7 +32,9 @@ export type AuthServiceClient = {
       options: { redirectTo: string; captchaToken?: string },
     ): AuthResponse;
     updateUser(input: { password: string }): AuthResponse;
-    signOut(): Promise<{ error: unknown }>;
+    signOut(options: {
+      scope: "local" | "global";
+    }): Promise<{ error: unknown }>;
     signInWithOAuth(input: {
       provider: ProviderInput["provider"];
       options: { redirectTo: string; scopes?: string };
@@ -56,10 +58,6 @@ function signupErrorResult(error: unknown): SignupResult {
   }
 
   return { ok: false, error: mapAuthError(error) };
-}
-
-function siteOrigin(): string {
-  return new URL(publicEnv.siteUrl).origin;
 }
 
 function captchaOptions(input: { captchaToken?: string }) {
@@ -134,7 +132,7 @@ export async function signUpWithPassword(
     const { data, error } = await client.auth.signUp({
       email: input.email,
       password: input.password,
-      options: { emailRedirectTo: siteOrigin(), ...options },
+      options: { emailRedirectTo: publicEnv.siteUrl, ...options },
     });
 
     if (error) {
@@ -173,17 +171,16 @@ export async function sendPasswordRecovery(
       ...options,
       redirectTo: new URL(
         "/auth/callback?next=%2Fupdate-password",
-        siteOrigin(),
+        publicEnv.siteUrl,
       ).href,
     });
 
-    if (error && !isUserNotFound(error)) {
-      return { ok: false, error: mapAuthError(error) };
-    }
-
+    if (error) throw error;
     return { ok: true };
   } catch (error) {
-    return { ok: false, error: mapAuthError(error) };
+    return isUserNotFound(error)
+      ? { ok: true }
+      : { ok: false, error: mapAuthError(error) };
   }
 }
 
@@ -208,9 +205,10 @@ export async function updatePassword(
 
 export async function signOut(
   client: AuthServiceClient,
+  scope: "local" | "global" = "local",
 ): Promise<AuthServiceResult> {
   try {
-    const { error } = await client.auth.signOut();
+    const { error } = await client.auth.signOut({ scope });
 
     return error ? { ok: false, error: mapAuthError(error) } : { ok: true };
   } catch (error) {
@@ -226,7 +224,7 @@ export async function signInWithOAuth(
     return { ok: false, error: "provider_unavailable" };
   }
 
-  const callbackUrl = new URL("/auth/callback", siteOrigin());
+  const callbackUrl = new URL("/auth/callback", publicEnv.siteUrl);
   callbackUrl.searchParams.set(
     "next",
     safeNextPath(input.next, siteConfig.afterLoginPath),

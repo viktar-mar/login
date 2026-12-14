@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { siteConfig } from "@/config/site";
 import { dictionaries } from "./registry";
@@ -62,9 +63,11 @@ export function chooseLocale<T extends string>(
   return fallback;
 }
 
-export async function getRequestLocale(): Promise<Locale> {
-  const cookieStore = await cookies();
-  const requestHeaders = await headers();
+export const getRequestLocale = cache(async (): Promise<Locale> => {
+  const [cookieStore, requestHeaders] = await Promise.all([
+    cookies(),
+    headers(),
+  ]);
   const fallback = siteConfig.locales.some(
     (locale) => locale === siteConfig.defaultLocale,
   )
@@ -77,7 +80,7 @@ export async function getRequestLocale(): Promise<Locale> {
     siteConfig.locales,
     fallback,
   );
-}
+});
 
 export function getDictionary(locale: Locale): Dictionary {
   if (!isLocale(locale)) {

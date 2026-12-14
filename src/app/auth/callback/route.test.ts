@@ -2,16 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-vi.hoisted(() => {
-  Object.assign(process.env, {
-    NEXT_PUBLIC_SUPABASE_URL: "https://project.example",
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_key",
-    NEXT_PUBLIC_SITE_URL: "https://app.example",
-    NEXT_PUBLIC_AUTH_PROVIDERS: "google,github",
-    NEXT_PUBLIC_ENABLE_EMAIL_AUTH: "true",
-  });
-});
-
 vi.mock("@/lib/supabase/server", () => ({
   createServerSupabaseClient: vi.fn(),
 }));
@@ -34,6 +24,32 @@ beforeEach(() => {
 });
 
 describe("GET /auth/callback", () => {
+  it("does not claim success when the exchange returns no session", async () => {
+    exchangeCodeForSession.mockResolvedValue({
+      data: { session: null },
+      error: null,
+    });
+    const response = await GET(
+      new Request("https://app.example/auth/callback?code=one-time-code"),
+    );
+    expect(response.headers.get("location")).toBe(
+      "https://app.example/login?error=invalid_link",
+    );
+  });
+
+  it("handles a provider refusal separately and never forwards the error details", async () => {
+    const response = await GET(
+      new Request(
+        "https://app.example/auth/callback?error=access_denied&error_description=private&code=ignored",
+      ),
+    );
+    expect(exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(response.headers.get("location")).toBe(
+      "https://app.example/login?error=oauth_failed",
+    );
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
   it("exchanges one PKCE code and redirects to the safe continuation", async () => {
     const response = await GET(
       new Request(
@@ -67,6 +83,9 @@ describe("GET /auth/callback", () => {
 
   it.each([
     "https://request-host.example/auth/callback",
+    "https://request-host.example/auth/callback?error=access_denied&error_code=otp_expired",
+    "https://request-host.example/auth/callback?error=access_denied&next=%2Fupdate-password",
+    "https://request-host.example/auth/callback?code=%20",
     "https://request-host.example/auth/callback?code=",
     "https://request-host.example/auth/callback?code=first&code=second",
   ])("rejects a missing, empty, or repeated code: %s", async (url) => {
@@ -86,13 +105,14 @@ describe("GET /auth/callback", () => {
 
     const response = await GET(
       new Request(
-        "https://request-host.example/auth/callback?code=secret-code&next=%2Fprivate&error=raw",
+        "https://request-host.example/auth/callback?code=secret-code&next=%2Fprivate&error_description=raw",
       ),
     );
 
     expect(response.headers.get("location")).toBe(
       "https://app.example/login?error=invalid_link",
     );
+    expect(exchangeCodeForSession).toHaveBeenCalledOnce();
     expect(response.headers.get("location")).not.toContain("secret-code");
     expect(response.headers.get("location")).not.toContain("raw");
   });

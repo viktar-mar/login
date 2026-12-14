@@ -36,6 +36,8 @@ function localSupabaseEnvironment() {
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publicKey,
     NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
     NEXT_PUBLIC_ENABLE_EMAIL_AUTH: "true",
+    NEXT_PUBLIC_CAPTCHA_PROVIDER: "none",
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY: "",
     NEXT_PUBLIC_AUTH_PROVIDERS: "github,google,azure",
   };
 }

@@ -1,13 +1,7 @@
 import { AuthApiError } from "@supabase/supabase-js";
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authConfig } from "@/config/auth";
+import * as service from "./service";
 import type { AuthServiceClient } from "./service";
 
 type AuthMethod = ReturnType<typeof vi.fn>;
@@ -22,22 +16,14 @@ type AuthDouble = {
   };
 };
 
-let service: typeof import("./service");
 let client: AuthDouble & AuthServiceClient;
-let authConfig: typeof import("@/config/auth").authConfig;
 
-beforeAll(async () => {
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.example");
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test_key");
-  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://app.example/base-path/");
+vi.hoisted(() => {
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://app.example/");
   vi.stubEnv(
     "NEXT_PUBLIC_AUTH_PROVIDERS",
     "google,facebook,apple,github,azure,discord",
   );
-  vi.stubEnv("NEXT_PUBLIC_ENABLE_EMAIL_AUTH", "true");
-
-  service = await import("./service");
-  authConfig = (await import("@/config/auth")).authConfig;
 });
 
 afterEach(() => {
@@ -288,6 +274,17 @@ describe("auth server service", () => {
     expect(JSON.stringify(result)).not.toContain("User does not exist");
   });
 
+  it("keeps a rejected recovery request for an unknown account neutral", async () => {
+    client.auth.resetPasswordForEmail.mockRejectedValue(
+      new AuthApiError("No account", 404, "user_not_found"),
+    );
+    expect(
+      await service.sendPasswordRecovery(client, {
+        email: "missing@example.com",
+      }),
+    ).toEqual({ ok: true });
+  });
+
   it("updates the current user's password", async () => {
     client.auth.updateUser.mockResolvedValue({
       data: { user: {} },
@@ -310,12 +307,11 @@ describe("auth server service", () => {
 
     const result = await service.signOut(client);
 
-    expect(client.auth.signOut).toHaveBeenCalledWith();
+    expect(client.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
     expect(result).toEqual({ ok: true });
   });
 
   it("rejects a disabled OAuth provider without contacting Supabase", async () => {
-    const { authConfig } = await import("@/config/auth");
     const enabledProviders = authConfig.providers;
     authConfig.providers = ["google", "github"];
     try {

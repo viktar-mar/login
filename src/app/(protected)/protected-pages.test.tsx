@@ -95,6 +95,29 @@ describe("protected account routes", () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([null, { message: "private database detail" }])(
+    "does not show an unusable editor for a missing or unreadable profile (case %#)",
+    async (error) => {
+      boundary.from.mockReturnValue({
+        select: () => ({
+          eq: () => ({ maybeSingle: async () => ({ data: null, error }) }),
+        }),
+      });
+      render(
+        <I18nProvider locale="en" dictionary={getDictionary("en")}>
+          {await ProfilePage()}
+        </I18nProvider>,
+      );
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "We couldn't load your profile",
+      );
+      expect(screen.queryByRole("form")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("private database detail"),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it("checks identity before reading profile data and preserves the profile continuation", async () => {
     boundary.claims.mockResolvedValue({ data: null, error: null });
     await expect(ProfilePage()).rejects.toThrow(

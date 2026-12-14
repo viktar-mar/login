@@ -3,18 +3,9 @@
 import { cookies } from "next/headers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.hoisted(() => {
-  Object.assign(process.env, {
-    NEXT_PUBLIC_SUPABASE_URL: "https://project.example",
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_key",
-    NEXT_PUBLIC_SITE_URL: "https://app.example",
-    NEXT_PUBLIC_AUTH_PROVIDERS: "google,github",
-    NEXT_PUBLIC_ENABLE_EMAIL_AUTH: "true",
-  });
-});
-
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 
+import { authConfig } from "@/config/auth";
 import { GET } from "./route";
 
 const confirmationUrl =
@@ -68,6 +59,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("GET /auth/confirm", () => {
+  it("does not consume an email token when email auth is disabled", async () => {
+    authConfig.emailEnabled = false;
+    try {
+      const response = await GET(new Request(confirmationUrl));
+      expect(authFetch).not.toHaveBeenCalled();
+      expect(response.headers.get("location")).toBe(
+        "https://app.example/login?error=invalid_link",
+      );
+    } finally {
+      authConfig.emailEnabled = true;
+    }
+  });
+
   it("confirms the email without signing an anonymous browser in", async () => {
     const response = await GET(
       new Request(`${confirmationUrl}&next=%2Fignored&leak=raw`),
@@ -80,6 +84,7 @@ describe("GET /auth/confirm", () => {
     });
     expect(browserCookies.size).toBe(0);
     expect(response.headers.get("set-cookie")).toBeNull();
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(response.headers.get("location")).toBe(
       "https://app.example/login?confirmed=email",
     );

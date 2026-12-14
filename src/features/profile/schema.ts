@@ -5,13 +5,18 @@ export const profileSchema = z.object({
   avatarUrl: z
     .string()
     .trim()
+    .max(2048, "invalid_url")
     .optional()
     .transform((value) => value || null)
     .refine((value) => {
       if (value === null) return true;
       try {
         const url = new URL(value);
-        return url.protocol === "http:" || url.protocol === "https:";
+        return (
+          !url.username &&
+          !url.password &&
+          (url.protocol === "http:" || url.protocol === "https:")
+        );
       } catch {
         return false;
       }

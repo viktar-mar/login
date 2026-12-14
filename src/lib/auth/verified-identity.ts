@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cache } from "react";
+import { hasUserSubject } from "./subject";
 
 type ClaimsReader = {
   auth: Pick<SupabaseClient["auth"], "getClaims">;
@@ -13,19 +15,21 @@ export type VerifiedIdentityOptions = {
   requiredAuthMethod?: string;
 };
 
+// Share claims only within a render for the same client. Each call still
+// checks its own required authentication method.
+const readClaims = cache((client: ClaimsReader) => client.auth.getClaims());
+
 export async function getVerifiedIdentity(
   supabase?: ClaimsReader,
   options: VerifiedIdentityOptions = {},
 ): Promise<VerifiedIdentity | null> {
   const client = supabase ?? (await createDefaultClaimsReader());
-  const { data, error } = await client.auth.getClaims();
+  const { data, error } = await readClaims(client);
   const claims = data?.claims;
 
   if (
     error ||
-    !claims ||
-    typeof claims.sub !== "string" ||
-    claims.sub.length === 0 ||
+    !hasUserSubject(claims) ||
     (options.requiredAuthMethod &&
       !hasAuthMethod(claims.amr, options.requiredAuthMethod))
   ) {
@@ -53,5 +57,5 @@ function hasAuthMethod(amr: unknown, requiredMethod: string): boolean {
 
 async function createDefaultClaimsReader(): Promise<ClaimsReader> {
   const { createServerSupabaseClient } = await import("@/lib/supabase/server");
-  return createServerSupabaseClient();
+  return createServerSupabaseClient({ readOnly: true });
 }

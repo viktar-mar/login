@@ -1,13 +1,7 @@
 import { AuthApiError, type SupabaseClient } from "@supabase/supabase-js";
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authConfig } from "@/config/auth";
+import * as actions from "./actions";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { AuthActionState } from "./types";
 
@@ -28,9 +22,7 @@ type AuthDouble = {
 };
 
 const idle: AuthActionState = { status: "idle" };
-let actions: typeof import("./actions");
 let client: AuthDouble;
-let authConfig: typeof import("@/config/auth").authConfig;
 
 function formData(values: Record<string, string>): FormData {
   const data = new FormData();
@@ -52,18 +44,11 @@ async function expectRedirect(
   }
 }
 
-beforeAll(async () => {
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.example");
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test_key");
-  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://app.example");
+vi.hoisted(() => {
   vi.stubEnv(
     "NEXT_PUBLIC_AUTH_PROVIDERS",
     "google,facebook,apple,github,azure,discord",
   );
-  vi.stubEnv("NEXT_PUBLIC_ENABLE_EMAIL_AUTH", "true");
-
-  actions = await import("./actions");
-  authConfig = (await import("@/config/auth")).authConfig;
 });
 
 afterEach(() => {
@@ -71,6 +56,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  vi.clearAllMocks();
   client = {
     auth: {
       signInWithPassword: vi.fn(),
@@ -176,6 +162,46 @@ describe("auth server actions", () => {
       },
     });
     expect(createServerSupabaseClient).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "loginAction",
+    "signupAction",
+    "forgotPasswordAction",
+    "updatePasswordAction",
+  ] as const)(
+    "blocks %s before creating a client when email auth is disabled",
+    async (name) => {
+      authConfig.emailEnabled = false;
+      try {
+        const result = await actions[name](
+          idle,
+          formData({
+            email: "reader@example.com",
+            password: "password",
+            confirmPassword: "password",
+          }),
+        );
+        expect(result).toEqual({
+          status: "error",
+          code: "provider_unavailable",
+        });
+        expect(createServerSupabaseClient).not.toHaveBeenCalled();
+      } finally {
+        authConfig.emailEnabled = true;
+      }
+    },
+  );
+
+  it("does not choose between duplicate continuations in a submitted form", async () => {
+    client.auth.signInWithPassword.mockResolvedValue({ data: {}, error: null });
+    const data = formData({
+      email: "reader@example.com",
+      password: "password",
+      next: "/first",
+    });
+    data.append("next", "/second");
+    await expectRedirect(actions.loginAction(idle, data), "/dashboard");
   });
 
   it("redirects a successful login only to its sanitized continuation", async () => {
@@ -307,6 +333,17 @@ describe("auth server actions", () => {
       "/login",
     );
     expect(client.auth.signOut).toHaveBeenCalledOnce();
+    expect(client.auth.signOut).toHaveBeenCalledWith({ scope: "global" });
+  });
+
+  it("does not attempt a password change when verifying recovery throws", async () => {
+    client.auth.getClaims.mockRejectedValue(new Error("private SDK detail"));
+    const result = await actions.updatePasswordAction(
+      idle,
+      formData({ password: "new-password", confirmPassword: "new-password" }),
+    );
+    expect(result).toEqual({ status: "error", code: "unexpected" });
+    expect(client.auth.updateUser).not.toHaveBeenCalled();
   });
 
   it("does not redirect as signed out when ending the recovery session fails", async () => {
@@ -321,7 +358,10 @@ describe("auth server actions", () => {
       formData({ password: "new-password", confirmPassword: "new-password" }),
     );
 
-    expect(result).toEqual({ status: "error", code: "unexpected" });
+    expect(result).toEqual({
+      status: "error",
+      code: "password_changed_signout_failed",
+    });
   });
 
   it("rejects a password update without a verified recovery AMR method", async () => {
@@ -349,14 +389,22 @@ describe("auth server actions", () => {
     expect(client.auth.updateUser).not.toHaveBeenCalled();
   });
 
+  it("can retry global sign-out without repeating the password update", async () => {
+    client.auth.signOut.mockResolvedValue({ error: null });
+
+    await expectRedirect(actions.signOutEverywhereAction(), "/login");
+    expect(client.auth.signOut).toHaveBeenCalledWith({ scope: "global" });
+    expect(client.auth.updateUser).not.toHaveBeenCalled();
+  });
+
   it("redirects to login after signing out", async () => {
     client.auth.signOut.mockResolvedValue({ error: null });
 
     await expectRedirect(actions.signOutAction(), "/login");
+    expect(client.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 
   it("rejects disabled OAuth provider FormData before creating a client", async () => {
-    const { authConfig } = await import("@/config/auth");
     const enabledProviders = authConfig.providers;
     authConfig.providers = ["google", "github"];
     try {

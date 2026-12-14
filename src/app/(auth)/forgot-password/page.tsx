@@ -1,26 +1,31 @@
-import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth-shell";
-import { siteConfig } from "@/config/site";
+import { authConfig } from "@/config/auth";
 import { EmailForm } from "@/features/auth/components/email-form";
-import { I18nProvider } from "@/i18n/provider";
 import { getDictionary, getRequestLocale } from "@/i18n/server";
 
-export const metadata: Metadata = {
-  title: `Reset your password | ${siteConfig.name}`,
-};
+export async function generateMetadata() {
+  return {
+    title: getDictionary(await getRequestLocale()).passwordRecovery.title,
+  };
+}
 
 export default async function ForgotPasswordPage() {
-  const locale = await getRequestLocale();
-  const dictionary = getDictionary(locale);
+  if (!authConfig.emailEnabled) redirect("/login");
+  const dictionary = getDictionary(await getRequestLocale());
 
   return (
-    <I18nProvider locale={locale} dictionary={dictionary}>
-      <AuthShell
-        title={dictionary.passwordRecovery.title}
-        description={dictionary.passwordRecovery.message}
-      >
-        <EmailForm mode="forgot" />
-      </AuthShell>
-    </I18nProvider>
+    <AuthShell
+      title={dictionary.passwordRecovery.title}
+      description={dictionary.passwordRecovery.message}
+      footer={
+        <Link className="underline underline-offset-4" href="/login">
+          {dictionary.auth.signIn}
+        </Link>
+      }
+    >
+      <EmailForm mode="forgot" />
+    </AuthShell>
   );
 }

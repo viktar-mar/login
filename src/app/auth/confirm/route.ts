@@ -1,31 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
-import { NextResponse } from "next/server";
+import { authConfig } from "@/config/auth";
 import { publicEnv } from "@/config/env";
-import { privateAuthResponse } from "@/lib/auth/private-response";
+import { authLinkRedirect } from "@/lib/auth/link-redirect";
 
 // Recovery uses the PKCE callback so its verified session retains recovery AMR.
-const confirmationTypes = ["email"] as const;
-type ConfirmationType = (typeof confirmationTypes)[number];
-
-function isConfirmationType(value: string): value is ConfirmationType {
-  return confirmationTypes.some((type) => type === value);
-}
-
-function redirectTo(path: string, error?: "invalid_link") {
-  const destination = new URL(publicEnv.siteUrl);
-
-  destination.pathname = path;
-  destination.search = "";
-  destination.hash = "";
-
-  if (error) {
-    destination.searchParams.set("error", error);
-  } else {
-    destination.searchParams.set("confirmed", "email");
-  }
-
-  return privateAuthResponse(NextResponse.redirect(destination));
-}
+const invalidLink = "/login?error=invalid_link";
 
 export async function GET(request: Request) {
   const searchParams = new URL(request.url).searchParams;
@@ -35,13 +14,13 @@ export async function GET(request: Request) {
   const type = types[0];
 
   if (
+    !authConfig.emailEnabled ||
     tokenHashes.length !== 1 ||
-    !tokenHash ||
+    !tokenHash.trim() ||
     types.length !== 1 ||
-    !type ||
-    !isConfirmationType(type)
+    type !== "email"
   ) {
-    return redirectTo("/login", "invalid_link");
+    return authLinkRedirect(invalidLink);
   }
 
   try {
@@ -64,11 +43,11 @@ export async function GET(request: Request) {
     });
 
     if (error || !data.user?.id) {
-      return redirectTo("/login", "invalid_link");
+      return authLinkRedirect(invalidLink);
     }
   } catch {
-    return redirectTo("/login", "invalid_link");
+    return authLinkRedirect(invalidLink);
   }
 
-  return redirectTo("/login");
+  return authLinkRedirect("/login?confirmed=email");
 }

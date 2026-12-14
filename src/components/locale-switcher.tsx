@@ -1,22 +1,20 @@
 "use client";
 
 import { useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { siteConfig } from "@/config/site";
 import { setLocaleAction } from "@/i18n/actions";
 import { useDictionary } from "@/i18n/provider";
 import type { Locale } from "@/i18n/types";
 
 export function LocaleSwitcher() {
-  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const { locale, dictionary } = useDictionary();
   const languageNames = new Intl.DisplayNames([locale], { type: "language" });
 
   function changeLocale(nextLocale: Locale) {
     startTransition(async () => {
+      // Changing the locale cookie in a Server Action also rerenders the route.
       await setLocaleAction(nextLocale);
-      router.refresh();
     });
   }
 

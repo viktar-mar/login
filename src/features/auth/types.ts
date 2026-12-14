@@ -2,6 +2,8 @@ export type AuthErrorCode =
   | "invalid_credentials"
   | "email_not_confirmed"
   | "weak_password"
+  | "same_password"
+  | "password_changed_signout_failed"
   | "rate_limited"
   | "captcha_failed"
   | "invalid_link"

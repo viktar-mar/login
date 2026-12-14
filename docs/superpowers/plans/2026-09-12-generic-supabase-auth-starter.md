@@ -104,6 +104,12 @@
 - **Facebook pending support:** Meta for Developers registration is still blocked by the missing six-digit phone-verification SMS. The support inquiry remains unanswered. Ordinary SMS delivery does not establish the root cause of the Developers verification failure. Facebook remains optional, disabled, and untested; no workaround or account change was applied.
 - **Next:** review the Apple and Meta support responses when available, then configure and manually verify only the providers selected for use. GitHub, Azure (Microsoft), and Discord remain disabled and untested with real accounts. A verified SMTP sending domain for other recipients, release-time security/dependency review, and separately approved WAF enforcement testing remain outstanding. This documentation update records the earlier deployment evidence and user confirmation; it does not rerun hosted tests, audit security, or change runtime configuration.
 
+## Facebook OAuth verified — 2026-11-24
+
+- Enabled Facebook in the staging Supabase project and added `facebook` alongside `google` in `NEXT_PUBLIC_AUTH_PROVIDERS` for `login-staging`. Configured the Supabase callback URL in the Meta app and stored its credentials in Supabase.
+- While investigating the failed sign-in, `GET /me/permissions` showed `email` as granted and `GET /me?fields=id,email` returned only the user ID. After selecting a confirmed primary email under Facebook's email notification settings, the profile query returned `email`.
+- Completed a new sign-in from the staging site's Facebook button. The browser reached the protected dashboard with the returned email, and a read-only Supabase query confirmed a recent Facebook sign-in. The Meta app is in development mode. This check covered a single eligible Facebook profile with Supabase's email requirement enabled.
+
 ## Global Constraints
 
 - Use Node.js 24.15+ within 24.x (recommended), or Node.js 26+, with npm; keep the installed dependency versions in `package-lock.json`.

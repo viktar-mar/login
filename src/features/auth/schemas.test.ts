@@ -1,16 +1,5 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
-
-let schemas: typeof import("./schemas");
-
-beforeAll(async () => {
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.example");
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test_key");
-  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://app.example");
-  vi.stubEnv("NEXT_PUBLIC_AUTH_PROVIDERS", "google,github");
-  vi.stubEnv("NEXT_PUBLIC_ENABLE_EMAIL_AUTH", "true");
-
-  schemas = await import("./schemas");
-});
+import { describe, expect, it } from "vitest";
+import * as schemas from "./schemas";
 
 describe("auth schemas", () => {
   it("rejects an invalid login email", () => {

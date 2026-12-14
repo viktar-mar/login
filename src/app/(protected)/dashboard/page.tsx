@@ -3,6 +3,10 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { getDictionary, getRequestLocale } from "@/i18n/server";
 import { requireUser } from "@/lib/auth/require-user";
 
+export async function generateMetadata() {
+  return { title: getDictionary(await getRequestLocale()).dashboard.title };
+}
+
 export default async function DashboardPage() {
   const { userId, email } = await requireUser("/dashboard");
   const dictionary = getDictionary(await getRequestLocale());

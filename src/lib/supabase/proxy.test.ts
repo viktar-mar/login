@@ -94,6 +94,31 @@ describe("classifyAuthRoute", () => {
 });
 
 describe("getAuthRedirect", () => {
+  it.each(["/login", "/signup"])(
+    "honors the same safe continuation on %s as the page",
+    (path) => {
+      const request = new NextRequest(
+        "https://app.example" + path + "?next=%2Fprofile%3Ftab%3Dname",
+      );
+      expect(getAuthRedirect(request, { sub: "user-123" })?.href).toBe(
+        "https://app.example/profile?tab=name",
+      );
+    },
+  );
+
+  it.each([
+    "?next=%2F%2Fother.example",
+    "?next=/profile&next=/other",
+    "?next=/login",
+    "?next=/signup",
+  ])("avoids ambiguous or looping continuations %s", (query) => {
+    expect(
+      getAuthRedirect(new NextRequest("https://app.example/login" + query), {
+        sub: "user-123",
+      })?.pathname,
+    ).toBe("/dashboard");
+  });
+
   it("sends anonymous protected requests to login with a local continuation", () => {
     const request = new NextRequest("https://app.example/dashboard");
 
@@ -110,6 +135,13 @@ describe("getAuthRedirect", () => {
     );
   });
 
+  it("does not grant access to signed anonymous Supabase sessions", () => {
+    const request = new NextRequest("https://app.example/dashboard");
+    expect(
+      getAuthRedirect(request, { sub: "guest", is_anonymous: true })?.pathname,
+    ).toBe("/login");
+  });
+
   it("does not redirect public requests", () => {
     const request = new NextRequest("https://app.example/auth/callback");
 
@@ -118,6 +150,34 @@ describe("getAuthRedirect", () => {
 });
 
 describe("updateSupabaseSession", () => {
+  it("never replays a protected POST as a POST to the login form", async () => {
+    arrangeClaims(null, false);
+    const response = await updateSupabaseSession(
+      new NextRequest("https://app.example/profile", { method: "POST" }),
+    );
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(
+      "https://app.example/login?next=%2Fprofile",
+    );
+  });
+
+  it("fails closed when the verifier returns both claims and an error", async () => {
+    vi.mocked(createServerClient).mockReturnValue({
+      auth: {
+        getClaims: async () => ({
+          data: { claims: { sub: "user" } },
+          error: new Error(),
+        }),
+      },
+    } as never);
+    const response = await updateSupabaseSession(
+      new NextRequest("https://app.example/dashboard"),
+    );
+    expect(response.headers.get("location")).toBe(
+      "https://app.example/login?next=%2Fdashboard",
+    );
+  });
+
   beforeEach(() => {
     vi.mocked(createServerClient).mockReset();
   });

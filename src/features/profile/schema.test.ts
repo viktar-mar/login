@@ -33,10 +33,12 @@ describe("profileSchema", () => {
     "javascript:alert(1)",
     "data:image/png;base64,AAAA",
     "ftp://example.com/avatar",
+    "https://user:password@example.com/photo",
+    "https://example.com/" + "a".repeat(2048),
     "//example.com/avatar",
     "/avatar.png",
     "broken",
-  ])("rejects non-HTTP avatar URL %s", (avatarUrl) => {
+  ])("rejects an invalid or unsafe avatar URL (case %#)", (avatarUrl) => {
     expect(
       profileSchema.safeParse({ displayName: "Reader", avatarUrl }).success,
     ).toBe(false);

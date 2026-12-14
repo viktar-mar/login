@@ -3,23 +3,13 @@
 import { cookies } from "next/headers";
 import { afterEach, expect, it, vi } from "vitest";
 
-vi.hoisted(() => {
-  Object.assign(process.env, {
-    NEXT_PUBLIC_SUPABASE_URL: "https://project.example",
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_key",
-    NEXT_PUBLIC_SITE_URL: "https://app.example",
-    NEXT_PUBLIC_AUTH_PROVIDERS: "",
-    NEXT_PUBLIC_ENABLE_EMAIL_AUTH: "true",
-  });
-});
-
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 
 import { GET } from "./route";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("keeps a real SDK PKCE session exchange private while writing the session cookies", async () => {
+function setupExchange(failCookieWrite = false) {
   const cookieJar = new Map([
     [
       "sb-project-auth-token-code-verifier",
@@ -29,6 +19,7 @@ it("keeps a real SDK PKCE session exchange private while writing the session coo
   vi.mocked(cookies).mockResolvedValue({
     getAll: () => Array.from(cookieJar, ([name, value]) => ({ name, value })),
     set: (name: string, value: string, options: { maxAge?: number }) => {
+      if (failCookieWrite) throw new Error("Cookie store is read-only");
       if (options.maxAge === 0) cookieJar.delete(name);
       else cookieJar.set(name, value);
     },
@@ -51,6 +42,22 @@ it("keeps a real SDK PKCE session exchange private while writing the session coo
     }),
   );
   vi.stubGlobal("fetch", authFetch);
+  return { cookieJar, authFetch };
+}
+
+it("does not redirect to a protected page if it cannot persist the session", async () => {
+  const { cookieJar } = setupExchange(true);
+  const response = await GET(
+    new Request("https://app.example/auth/callback?code=one-time-code"),
+  );
+  expect(cookieJar.has("sb-project-auth-token")).toBe(false);
+  expect(response.headers.get("location")).toBe(
+    "https://app.example/login?error=invalid_link",
+  );
+});
+
+it("keeps a real SDK PKCE session exchange private while writing the session cookies", async () => {
+  const { cookieJar, authFetch } = setupExchange();
 
   const response = await GET(
     new Request(

@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { publicEnv } from "@/config/env";
 import { siteConfig } from "@/config/site";
 import { privateAuthResponse } from "@/lib/auth/private-response";
+import { hasUserSubject } from "@/lib/auth/subject";
 import { safeNextPath } from "@/lib/navigation/safe-next";
 
 export type AuthRoute = "protected" | "anonymous-only" | "public";
@@ -33,19 +34,13 @@ export function classifyAuthRoute(pathname: string): AuthRoute {
   return "public";
 }
 
-function hasVerifiedSubject(
-  claims: Partial<JwtPayload> | null | undefined,
-): claims is Partial<JwtPayload> & { sub: string } {
-  return typeof claims?.sub === "string" && claims.sub.length > 0;
-}
-
 export function getAuthRedirect(
   request: NextRequest,
   claims: Partial<JwtPayload> | null | undefined,
 ): URL | null {
   const route = classifyAuthRoute(request.nextUrl.pathname);
 
-  if (route === "protected" && !hasVerifiedSubject(claims)) {
+  if (route === "protected" && !hasUserSubject(claims)) {
     const loginUrl = new URL("/login", request.url);
     const requestedPath = safeNextPath(
       `${request.nextUrl.pathname}${request.nextUrl.search}`,
@@ -55,8 +50,18 @@ export function getAuthRedirect(
     return loginUrl;
   }
 
-  if (route === "anonymous-only" && hasVerifiedSubject(claims)) {
-    return new URL(siteConfig.afterLoginPath, request.url);
+  if (route === "anonymous-only" && hasUserSubject(claims)) {
+    const next = request.nextUrl.searchParams.getAll("next");
+    const destination = new URL(
+      safeNextPath(
+        next.length === 1 ? next[0] : undefined,
+        siteConfig.afterLoginPath,
+      ),
+      request.url,
+    );
+    return classifyAuthRoute(destination.pathname) === "anonymous-only"
+      ? new URL(siteConfig.afterLoginPath, request.url)
+      : destination;
   }
 
   return null;
@@ -106,8 +111,8 @@ export async function updateSupabaseSession(
     },
   );
 
-  const { data } = await supabase.auth.getClaims();
-  const redirectUrl = getAuthRedirect(request, data?.claims);
+  const { data, error } = await supabase.auth.getClaims();
+  const redirectUrl = getAuthRedirect(request, error ? null : data?.claims);
 
   if (!redirectUrl) {
     return classifyAuthRoute(request.nextUrl.pathname) === "public"
@@ -115,7 +120,10 @@ export async function updateSupabaseSession(
       : privateAuthResponse(response);
   }
 
-  const redirectResponse = NextResponse.redirect(redirectUrl);
+  const redirectResponse = NextResponse.redirect(
+    redirectUrl,
+    request.method === "GET" || request.method === "HEAD" ? 307 : 303,
+  );
   applySessionWrites(redirectResponse, sessionCookies, sessionHeaders);
   return privateAuthResponse(redirectResponse);
 }

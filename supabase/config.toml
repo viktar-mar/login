@@ -63,8 +63,8 @@ enabled = true
 schema_paths = []
 
 [db.seed]
-# If enabled, seeds the database after migrations during a db reset.
-enabled = true
+# Enable after adding a local seed file.
+enabled = false
 # Specifies an ordered list of seed files to load during db reset.
 # Supports glob patterns relative to supabase directory: "./seeds/*.sql"
 sql_paths = ["./seed.sql"]
@@ -161,6 +161,8 @@ site_url = "http://localhost:3000"
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
 additional_redirect_urls = [
   "http://localhost:3000/auth/callback",
+  "http://localhost:3000/auth/callback?next=%2Fdashboard",
+  "http://localhost:3000/auth/callback?next=%2Fprofile",
   "http://localhost:3000/auth/callback?next=%2Fupdate-password",
   "http://localhost:3000/auth/confirm",
   "http://localhost:3000/update-password",

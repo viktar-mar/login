@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LogoutButton } from "@/features/profile/components/logout-button";
+import { LogoutButton } from "@/features/auth/components/logout-button";
 import { getDictionary, getRequestLocale } from "@/i18n/server";
 import { requireUser } from "@/lib/auth/require-user";
 

@@ -2,6 +2,8 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
+import { z } from "zod";
+import { authConfig } from "@/config/auth";
 import { getVerifiedIdentity } from "@/lib/auth/verified-identity";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
@@ -19,31 +21,45 @@ import {
   signUpWithPassword,
   updatePassword,
 } from "./server/service";
-import type { AuthActionState, AuthErrorCode } from "./types";
+import type { AuthActionState } from "./types";
 
-type SafeParseError = {
-  flatten(): { fieldErrors: Record<string, string[] | undefined> };
-};
+type PreparedForm<T> =
+  | { ok: true; client: SupabaseClient; input: T }
+  | { ok: false; state: Extract<AuthActionState, { status: "error" }> };
 
-function formValues(formData: FormData): Record<string, FormDataEntryValue> {
-  return Object.fromEntries(formData.entries());
-}
+async function prepareForm<T>(
+  schema: z.ZodType<T>,
+  formData: FormData,
+  method: "email" | "oauth",
+): Promise<PreparedForm<T>> {
+  if (method === "email" && !authConfig.emailEnabled) {
+    return {
+      ok: false,
+      state: { status: "error", code: "provider_unavailable" },
+    };
+  }
 
-function invalidFormState(
-  error: SafeParseError,
-  code: AuthErrorCode = "unexpected",
-): AuthActionState {
-  const fieldErrors = Object.fromEntries(
-    Object.entries(error.flatten().fieldErrors).filter(
-      (entry): entry is [string, string[]] => Array.isArray(entry[1]),
-    ),
-  );
+  const fields = Object.fromEntries(formData);
+  if (formData.getAll("next").length > 1) delete fields.next;
+  const parsed = schema.safeParse(fields);
+  if (!parsed.success) {
+    // Only the invalid field names are used by the translated forms.
+    const fieldErrors: Record<string, string[]> = {};
+    for (const field of Object.keys(z.flattenError(parsed.error).fieldErrors)) {
+      fieldErrors[field] = ["invalid"];
+    }
+    const code = fieldErrors.captchaToken
+      ? "captcha_failed"
+      : method === "oauth"
+        ? "provider_unavailable"
+        : "unexpected";
+    return { ok: false, state: { status: "error", code, fieldErrors } };
+  }
 
-  return {
-    status: "error",
-    code: fieldErrors.captchaToken ? "captcha_failed" : code,
-    fieldErrors,
-  };
+  const client = await getClient();
+  if (!client)
+    return { ok: false, state: { status: "error", code: "unexpected" } };
+  return { ok: true, client, input: parsed.data };
 }
 
 async function getClient(): Promise<SupabaseClient | null> {
@@ -58,18 +74,11 @@ export async function loginAction(
   _previousState: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
-  const parsed = loginSchema.safeParse(formValues(formData));
+  const form = await prepareForm(loginSchema, formData, "email");
+  if (!form.ok) return form.state;
+  const { client, input } = form;
 
-  if (!parsed.success) {
-    return invalidFormState(parsed.error);
-  }
-
-  const client = await getClient();
-  if (!client) {
-    return { status: "error", code: "unexpected" };
-  }
-
-  const result = await signInWithPassword(client, parsed.data);
+  const result = await signInWithPassword(client, input);
   if (!result.ok) {
     return { status: "error", code: result.error };
   }
@@ -81,18 +90,11 @@ export async function signupAction(
   _previousState: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
-  const parsed = signupSchema.safeParse(formValues(formData));
+  const form = await prepareForm(signupSchema, formData, "email");
+  if (!form.ok) return form.state;
+  const { client, input } = form;
 
-  if (!parsed.success) {
-    return invalidFormState(parsed.error);
-  }
-
-  const client = await getClient();
-  if (!client) {
-    return { status: "error", code: "unexpected" };
-  }
-
-  const result = await signUpWithPassword(client, parsed.data);
+  const result = await signUpWithPassword(client, input);
   if (!result.ok) {
     return { status: "error", code: result.error };
   }
@@ -108,18 +110,11 @@ export async function forgotPasswordAction(
   _previousState: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
-  const parsed = forgotPasswordSchema.safeParse(formValues(formData));
+  const form = await prepareForm(forgotPasswordSchema, formData, "email");
+  if (!form.ok) return form.state;
+  const { client, input } = form;
 
-  if (!parsed.success) {
-    return invalidFormState(parsed.error);
-  }
-
-  const client = await getClient();
-  if (!client) {
-    return { status: "error", code: "unexpected" };
-  }
-
-  const result = await sendPasswordRecovery(client, parsed.data);
+  const result = await sendPasswordRecovery(client, input);
   return result.ok
     ? { status: "success", code: "recovery_sent" }
     : { status: "error", code: result.error };
@@ -129,44 +124,49 @@ export async function updatePasswordAction(
   _previousState: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
-  const parsed = updatePasswordSchema.safeParse(formValues(formData));
+  const form = await prepareForm(updatePasswordSchema, formData, "email");
+  if (!form.ok) return form.state;
+  const { client, input } = form;
 
-  if (!parsed.success) {
-    return invalidFormState(parsed.error);
-  }
-
-  const client = await getClient();
-  if (!client) {
+  try {
+    const identity = await getVerifiedIdentity(client, {
+      requiredAuthMethod: "recovery",
+    });
+    if (!identity) {
+      return { status: "error", code: "invalid_link" };
+    }
+  } catch {
     return { status: "error", code: "unexpected" };
   }
 
-  const identity = await getVerifiedIdentity(client, {
-    requiredAuthMethod: "recovery",
-  });
-  if (!identity) {
-    return { status: "error", code: "invalid_link" };
-  }
-
-  const result = await updatePassword(client, parsed.data);
+  const result = await updatePassword(client, input);
   if (!result.ok) {
     return { status: "error", code: result.error };
   }
 
-  const signOutResult = await signOut(client);
+  const signOutResult = await signOut(client, "global");
   if (!signOutResult.ok) {
-    return { status: "error", code: signOutResult.error };
+    return { status: "error", code: "password_changed_signout_failed" };
   }
 
   redirect("/login");
 }
 
 export async function signOutAction(): Promise<AuthActionState> {
+  return endSession("local");
+}
+
+export async function signOutEverywhereAction(): Promise<AuthActionState> {
+  return endSession("global");
+}
+
+async function endSession(scope: "local" | "global"): Promise<AuthActionState> {
   const client = await getClient();
   if (!client) {
     return { status: "error", code: "unexpected" };
   }
 
-  const result = await signOut(client);
+  const result = await signOut(client, scope);
   if (!result.ok) {
     return { status: "error", code: result.error };
   }
@@ -178,18 +178,11 @@ export async function oauthAction(
   _previousState: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
-  const parsed = providerSchema.safeParse(formValues(formData));
+  const form = await prepareForm(providerSchema, formData, "oauth");
+  if (!form.ok) return form.state;
+  const { client, input } = form;
 
-  if (!parsed.success) {
-    return invalidFormState(parsed.error, "provider_unavailable");
-  }
-
-  const client = await getClient();
-  if (!client) {
-    return { status: "error", code: "unexpected" };
-  }
-
-  const result = await signInWithOAuth(client, parsed.data);
+  const result = await signInWithOAuth(client, input);
   if (!result.ok) {
     return { status: "error", code: result.error };
   }

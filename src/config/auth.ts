@@ -4,7 +4,7 @@ import { publicEnv } from "./env";
 export const authConfig: {
   emailEnabled: boolean;
   providers: readonly AuthProvider[];
-  passwordMinLength: 8;
+  passwordMinLength: number;
   captcha: { provider: "none" | "turnstile"; siteKey: string };
 } = {
   emailEnabled: publicEnv.emailAuth,

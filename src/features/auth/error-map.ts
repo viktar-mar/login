@@ -5,6 +5,7 @@ const authErrorCodes: Readonly<Record<string, AuthErrorCode>> = {
   invalid_credentials: "invalid_credentials",
   email_not_confirmed: "email_not_confirmed",
   weak_password: "weak_password",
+  same_password: "same_password",
   over_request_rate_limit: "rate_limited",
   over_email_send_rate_limit: "rate_limited",
   over_sms_send_rate_limit: "rate_limited",

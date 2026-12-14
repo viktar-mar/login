@@ -17,6 +17,7 @@ import { safeNextPath } from "@/lib/navigation/safe-next";
 import { siteConfig } from "@/config/site";
 import { AuthMessage } from "./auth-message";
 import { CaptchaWidget } from "./captcha-widget";
+import { LogoutButton } from "./logout-button";
 import { PasswordField } from "./password-field";
 import { SubmitButton } from "./submit-button";
 
@@ -66,6 +67,19 @@ export function EmailForm({ mode, next }: EmailFormProps) {
     return null;
   }
 
+  if (
+    mode === "update" &&
+    state.status === "error" &&
+    state.code === "password_changed_signout_failed"
+  ) {
+    return (
+      <div className="space-y-4">
+        <AuthMessage state={state} />
+        <LogoutButton everywhere />
+      </div>
+    );
+  }
+
   const hasEmail = mode !== "update";
   const hasPassword = mode !== "forgot";
   const hasConfirmation = mode === "signup" || mode === "update";
@@ -74,7 +88,10 @@ export function EmailForm({ mode, next }: EmailFormProps) {
     ? dictionary.validation.emailInvalid
     : undefined;
   const passwordError = fieldErrors?.password
-    ? dictionary.validation.passwordMinLength
+    ? dictionary.validation.passwordMinLength.replace(
+        "{min}",
+        String(authConfig.passwordMinLength),
+      )
     : undefined;
   const confirmationError = fieldErrors?.confirmPassword
     ? dictionary.validation.passwordMismatch
@@ -94,7 +111,11 @@ export function EmailForm({ mode, next }: EmailFormProps) {
   const nextQuery = `next=${encodeURIComponent(sanitizedNext)}`;
 
   return (
-    <form action={formAction} className="space-y-5" aria-label="Authentication">
+    <form
+      action={formAction}
+      className="space-y-5"
+      aria-label={dictionary.auth.formLabel}
+    >
       <AuthMessage state={state} />
 
       {(mode === "login" || mode === "signup") && (

@@ -102,6 +102,10 @@ test("the selected locale survives navigation and reload", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Войти", exact: true }),
   ).toBeVisible();
+  await expect(page).toHaveTitle(/^Войти \| /);
+  await expect(
+    page.getByRole("form", { name: "Аутентификация" }),
+  ).toBeVisible();
   await page
     .getByRole("link", { name: "Зарегистрироваться", exact: true })
     .click();
@@ -147,24 +151,42 @@ test("social buttons follow configured order on login and signup", async ({
 test("failed auth callbacks and confirmation links show a safe login alert", async ({
   page,
 }) => {
-  for (const path of [
-    "/auth/callback?error=access_denied&error_description=provider-private-detail",
-    "/auth/confirm?type=email&token_hash=invalid-test-token&error_description=provider-private-detail",
+  for (const [path, code, message] of [
+    [
+      "/auth/callback?error=access_denied&error_description=provider-private-detail",
+      "oauth_failed",
+      "We couldn't sign you in with that provider. Try again or choose another sign-in method.",
+    ],
+    [
+      "/auth/confirm?type=email&token_hash=invalid-test-token&error_description=provider-private-detail",
+      "invalid_link",
+      "This authentication link is invalid or has expired. Please try again.",
+    ],
   ]) {
     await page.goto(path);
-    await expect(page).toHaveURL(
-      "http://localhost:3000/login?error=invalid_link",
-    );
+    await expect(page).toHaveURL("http://localhost:3000/login?error=" + code);
     const alert = page.getByRole("main").getByRole("alert");
-    await expect(alert).toHaveText(
-      "This authentication link is invalid or has expired. Please try again.",
-    );
+    await expect(alert).toHaveText(message);
     await expect(alert).toBeVisible();
     await expect(page.locator("body")).not.toContainText(
       "provider-private-detail",
     );
     await expect(page.locator("body")).not.toContainText("invalid-test-token");
   }
+});
+
+test("auth redirects suppress the referrer and sign-in cannot be framed cross-origin", async ({
+  request,
+}) => {
+  const callback = await request.get("/auth/callback", { maxRedirects: 0 });
+  expect(callback.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(callback.headers()["cache-control"]).toContain("no-store");
+  const login = await request.get("/login");
+  expect(login.headers()["content-security-policy"]).toContain(
+    "frame-ancestors 'self'",
+  );
+  expect(login.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(login.headers()["cache-control"]).toContain("no-store");
 });
 
 async function latestConfirmationLink(
@@ -278,6 +300,8 @@ test("local email signup, profile persistence, logout, login and password recove
   ).toBeVisible();
   await expect(page.getByText(email, { exact: true })).toBeVisible();
 
+  await page.goto("/login?next=%2Fprofile%3Ftab%3Dname");
+  await expect(page).toHaveURL("http://localhost:3000/profile?tab=name");
   await page
     .getByRole("navigation")
     .getByRole("link", { name: "Profile", exact: true })

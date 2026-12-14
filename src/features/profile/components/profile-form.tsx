@@ -12,11 +12,11 @@ import { useDictionary } from "@/i18n/provider";
 
 const initialState: ProfileActionState = { status: "idle" };
 
-export function ProfileForm({ profile }: { profile: Profile | null }) {
+export function ProfileForm({ profile }: { profile: Profile }) {
   const { dictionary } = useDictionary();
   const baseId = useId();
-  const [displayName, setDisplayName] = useState(profile?.display_name ?? "");
-  const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url ?? "");
+  const [displayName, setDisplayName] = useState(profile.display_name ?? "");
+  const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url ?? "");
   const [state, formAction] = useActionState(updateProfileAction, initialState);
   const errors = state.status === "error" ? state.fieldErrors : undefined;
   const nameError = errors?.displayName
@@ -83,6 +83,7 @@ export function ProfileForm({ profile }: { profile: Profile | null }) {
           id={avatarId}
           name="avatarUrl"
           type="url"
+          maxLength={2048}
           value={avatarUrl}
           onChange={(event) => setAvatarUrl(event.currentTarget.value)}
           aria-invalid={avatarError ? true : undefined}

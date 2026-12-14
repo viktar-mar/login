@@ -1,18 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import { redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getRequestLocale } from "@/i18n/server";
+import { I18nProvider } from "@/i18n/provider";
+import { getDictionary, getRequestLocale } from "@/i18n/server";
 import { getVerifiedIdentity } from "@/lib/auth/verified-identity";
 import LoginPage from "./page";
 
 vi.hoisted(() => {
-  Object.assign(process.env, {
-    NEXT_PUBLIC_SUPABASE_URL: "https://project.example",
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_key",
-    NEXT_PUBLIC_SITE_URL: "https://app.example",
-    NEXT_PUBLIC_AUTH_PROVIDERS: "",
-    NEXT_PUBLIC_ENABLE_EMAIL_AUTH: "true",
-  });
+  vi.stubEnv("NEXT_PUBLIC_AUTH_PROVIDERS", "");
 });
 
 vi.mock("@/lib/auth/verified-identity", () => ({
@@ -49,9 +44,11 @@ describe("LoginPage email confirmation", () => {
     async (locale, message) => {
       vi.mocked(getRequestLocale).mockResolvedValue(locale);
       render(
-        await LoginPage({
-          searchParams: Promise.resolve({ confirmed: "email" }),
-        }),
+        <I18nProvider locale={locale} dictionary={getDictionary(locale)}>
+          {await LoginPage({
+            searchParams: Promise.resolve({ confirmed: "email" }),
+          })}
+        </I18nProvider>,
       );
 
       expect(screen.getByRole("status")).toHaveTextContent(message);
@@ -65,7 +62,11 @@ describe("LoginPage email confirmation", () => {
   it.each([undefined, "unexpected", ["email", "email"]])(
     "does not treat %j as a valid confirmation notice",
     async (confirmed) => {
-      render(await LoginPage({ searchParams: Promise.resolve({ confirmed }) }));
+      render(
+        <I18nProvider locale="en" dictionary={getDictionary("en")}>
+          {await LoginPage({ searchParams: Promise.resolve({ confirmed }) })}
+        </I18nProvider>,
+      );
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
     },
   );

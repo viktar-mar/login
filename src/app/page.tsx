@@ -9,7 +9,7 @@ export default function HomePage() {
   const { dictionary } = useDictionary();
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center gap-8 px-6 text-center">
+    <main className="mx-auto flex max-w-3xl flex-1 flex-col items-center justify-center gap-8 px-6 py-8 text-center">
       <Image
         src={siteConfig.logo}
         alt={siteConfig.name}

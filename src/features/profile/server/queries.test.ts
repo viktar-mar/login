@@ -4,11 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { getOwnProfile } from "./queries";
 
 const profile = {
-  id: "verified-user",
   display_name: "Reader",
   avatar_url: null,
-  created_at: "2026-09-12T12:00:00Z",
-  updated_at: "2026-09-12T12:00:00Z",
 };
 
 function setup(response: unknown = [profile], status = 200) {
@@ -60,7 +57,7 @@ describe("getOwnProfile", () => {
     expect(requests[0].pathname).toBe("/rest/v1/profiles");
     expect(requests[0].searchParams.get("id")).toBe("eq.verified-user");
     expect(requests[0].searchParams.get("select")).toBe(
-      "id,display_name,avatar_url,created_at,updated_at",
+      "display_name,avatar_url",
     );
   });
 

@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Check formatting
         run: npm run format:check
 
@@ -43,3 +47,13 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Run database and browser checks with local Supabase
+        if: github.event_name == 'workflow_dispatch'
+        timeout-minutes: 15
+        run: |
+          npx playwright install --with-deps chromium
+          # CLI status output includes local credentials.
+          npm run supabase:start -- --exclude vector,logflare,studio,postgres-meta,edge-runtime,realtime,storage-api,imgproxy,supavisor > /dev/null
+          npm run test:db -- --local
+          npm run test:e2e -- --project=chromium

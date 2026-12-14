@@ -9,18 +9,41 @@ const providerSchema = z.enum([
   "discord",
 ]);
 
+const originSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^https?:\/\/[^/?#\\@\s]+\/?$/i,
+    "Expected an HTTP(S) origin without credentials or a path",
+  )
+  .pipe(z.url())
+  .transform((value) => new URL(value).origin);
+
+// Prevent accidentally bundling privileged credentials. Decoding a legacy key
+// checks its format only. Supabase still authenticates every request.
+function isPublicKey(key: string) {
+  if (/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) return true;
+  const parts = key.split(".");
+  if (
+    parts.length !== 3 ||
+    !parts.every((part) => /^[A-Za-z0-9_-]+$/.test(part))
+  )
+    return false;
+  try {
+    const payload = atob(parts[1].replaceAll("-", "+").replaceAll("_", "/"));
+    return JSON.parse(payload)?.role === "anon";
+  } catch {
+    return false;
+  }
+}
+
 const rawPublicEnvSchema = z.object({
-  supabaseUrl: z
-    .string()
-    .min(1, "Supabase URL is required")
-    .url("Supabase URL must be a valid URL"),
+  supabaseUrl: originSchema,
   supabasePublishableKey: z
     .string()
-    .min(1, "Supabase publishable key is required"),
-  siteUrl: z
-    .string()
-    .min(1, "Site URL is required")
-    .url("Site URL must be a valid URL"),
+    .trim()
+    .refine(isPublicKey, "Expected a Supabase publishable or legacy anon key"),
+  siteUrl: originSchema,
   authProviders: z.string(),
   emailAuth: z.enum(["true", "false"]),
   captchaProvider: z.enum(["none", "turnstile"]).default("none"),
@@ -56,15 +79,13 @@ export function parsePublicEnv(input: PublicEnvInput): PublicEnv {
   }
   const authProviders = env.authProviders
     .split(",")
+    .map((provider) => provider.trim())
     .filter(Boolean)
     .map((provider) => {
-      const normalizedProvider = provider.trim();
-      const parsedProvider = providerSchema.safeParse(normalizedProvider);
+      const parsedProvider = providerSchema.safeParse(provider);
 
       if (!parsedProvider.success) {
-        throw new Error(
-          `Unknown authentication provider: ${normalizedProvider}`,
-        );
+        throw new Error("Unknown authentication provider");
       }
 
       return parsedProvider.data;
@@ -79,7 +100,7 @@ export function parsePublicEnv(input: PublicEnvInput): PublicEnv {
     supabaseUrl: env.supabaseUrl,
     supabasePublishableKey: env.supabasePublishableKey,
     siteUrl: env.siteUrl,
-    authProviders,
+    authProviders: [...new Set(authProviders)],
     emailAuth,
     captchaProvider: env.captchaProvider,
     turnstileSiteKey: env.turnstileSiteKey,

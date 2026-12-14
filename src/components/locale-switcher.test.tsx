@@ -5,8 +5,7 @@ import { getDictionary } from "@/i18n/server";
 import { I18nProvider } from "@/i18n/provider";
 import { LocaleSwitcher } from "./locale-switcher";
 
-const { refresh, setLocaleAction, enabledLocales } = vi.hoisted(() => ({
-  refresh: vi.fn(),
+const { setLocaleAction, enabledLocales } = vi.hoisted(() => ({
   setLocaleAction: vi.fn().mockResolvedValue(undefined),
   enabledLocales: ["en", "ru"],
 }));
@@ -15,14 +14,9 @@ vi.mock("@/config/site", () => ({
   siteConfig: { locales: enabledLocales },
 }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh }),
-}));
-
 vi.mock("@/i18n/actions", () => ({ setLocaleAction }));
 
 beforeEach(() => {
-  refresh.mockClear();
   setLocaleAction.mockClear();
   enabledLocales.splice(0, enabledLocales.length, "en", "ru");
 });
@@ -70,7 +64,7 @@ it("keeps the localized language label visually available", () => {
   expect(screen.getByText(dictionary.locale.label)).not.toHaveClass("sr-only");
 });
 
-it("persists an English selection and refreshes the current route", async () => {
+it("persists an English selection in a single server action", async () => {
   const user = userEvent.setup();
 
   render(
@@ -83,6 +77,6 @@ it("persists an English selection and refreshes the current route", async () => 
 
   await waitFor(() => {
     expect(setLocaleAction).toHaveBeenCalledWith("en");
-    expect(refresh).toHaveBeenCalledOnce();
+    expect(setLocaleAction).toHaveBeenCalledOnce();
   });
 });

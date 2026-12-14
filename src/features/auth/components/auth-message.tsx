@@ -32,11 +32,16 @@ export function AuthMessage({ state }: AuthMessageProps) {
     captcha_failed: dictionary.captcha.failed,
     invalid_credentials: dictionary.errors.invalidCredentials,
     email_not_confirmed: dictionary.errors.emailNotConfirmed,
-    weak_password: dictionary.validation.passwordMinLength,
-    rate_limited: dictionary.errors.generic,
+    weak_password: dictionary.errors.weakPassword,
+    same_password: dictionary.errors.samePassword,
+    password_changed_signout_failed:
+      dictionary.errors.passwordChangedSignOutFailed,
+    rate_limited: dictionary.errors.rateLimited,
     invalid_link: dictionary.errors.recoveryLinkInvalid,
-    provider_unavailable: dictionary.errors.generic,
-    unexpected: dictionary.errors.generic,
+    provider_unavailable: dictionary.errors.providerUnavailable,
+    unexpected: state.fieldErrors
+      ? dictionary.validation.reviewFields
+      : dictionary.errors.generic,
   } satisfies Record<typeof state.code, string>;
 
   return (

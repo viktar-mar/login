@@ -8,11 +8,8 @@ import { ProfileForm } from "./profile-form";
 const update = vi.hoisted(() => vi.fn());
 vi.mock("@/features/profile/actions", () => ({ updateProfileAction: update }));
 const profile = {
-  id: "verified-user",
   display_name: "Reader",
   avatar_url: "https://example.com/avatar.png",
-  created_at: "2026-09-12T12:00:00Z",
-  updated_at: "2026-09-12T12:00:00Z",
 };
 
 function renderForm(locale: "en" | "ru" = "en") {

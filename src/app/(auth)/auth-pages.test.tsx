@@ -1,17 +1,17 @@
-import { render, screen, within } from "@testing-library/react";
+import { render as renderPage, screen, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { en } from "@/i18n/dictionaries/en";
 import { ru } from "@/i18n/dictionaries/ru";
+import { I18nProvider } from "@/i18n/provider";
+import { authConfig } from "@/config/auth";
 
-vi.hoisted(() => {
-  Object.assign(process.env, {
-    NEXT_PUBLIC_SUPABASE_URL: "https://project.example",
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_key",
-    NEXT_PUBLIC_SITE_URL: "https://app.example",
-    NEXT_PUBLIC_AUTH_PROVIDERS: "google,github",
-    NEXT_PUBLIC_ENABLE_EMAIL_AUTH: "true",
-  });
-});
+function render(page: React.ReactNode, locale: "en" | "ru" = "en") {
+  return renderPage(
+    <I18nProvider locale={locale} dictionary={locale === "ru" ? ru : en}>
+      {page}
+    </I18nProvider>,
+  );
+}
 
 const dependencies = vi.hoisted(() => ({
   getVerifiedIdentity: vi.fn(),
@@ -59,6 +59,44 @@ beforeEach(() => {
 });
 
 describe("authentication pages", () => {
+  it("redirects email-only routes when a site offers only OAuth", async () => {
+    authConfig.emailEnabled = false;
+    try {
+      await expect(ForgotPasswordPage()).rejects.toThrow("redirect:/login");
+      await expect(UpdatePasswordPage()).rejects.toThrow("redirect:/login");
+      render(
+        await LoginPage({
+          searchParams: Promise.resolve({ confirmed: "email" }),
+        }),
+      );
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Email address")).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Continue with Google" }),
+      ).toBeInTheDocument();
+    } finally {
+      authConfig.emailEnabled = true;
+    }
+  });
+
+  it("explains an OAuth error in the user's language without displaying provider details", async () => {
+    dependencies.getRequestLocale.mockResolvedValue("ru");
+    dependencies.getDictionary.mockReturnValue(ru);
+    render(
+      await LoginPage({
+        searchParams: Promise.resolve({
+          error: "oauth_failed",
+          confirmed: "email",
+        }),
+      }),
+      "ru",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Не удалось войти через внешний сервис",
+    );
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("renders the localized login form for an anonymous visitor", async () => {
     render(
       await LoginPage({ searchParams: Promise.resolve({ next: "/projects" }) }),
@@ -98,6 +136,7 @@ describe("authentication pages", () => {
         await LoginPage({
           searchParams: Promise.resolve({ error: "invalid_link" }),
         }),
+        locale,
       );
 
       expect(screen.getByRole("alert")).toHaveTextContent(message);

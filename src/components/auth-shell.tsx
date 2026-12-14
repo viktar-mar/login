@@ -30,7 +30,7 @@ export function AuthShell({
             alt={siteConfig.name}
             width={64}
             height={64}
-            priority
+            loading="eager"
           />
           <h1 className="mt-3 text-2xl font-semibold tracking-tight">
             {title}

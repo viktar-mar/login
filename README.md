@@ -47,27 +47,27 @@ The command applies the migration and prints local service addresses. Copy only 
 
 ## 2. Configure the application environment
 
-Create a local environment file from the safe example:
+For a new checkout, create an environment file from the example. If `.env.local` already exists, first check which project it targets. Keep local, staging and production credentials separate.
 
 ```bash
-cp .env.example .env.local
+cp -n .env.example .env.local
 ```
 
 Set all five values:
 
 ```dotenv
 NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-public-publishable-key
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_replace_with_your_own_key
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
-NEXT_PUBLIC_AUTH_PROVIDERS=google,facebook,apple,github,azure,discord
+NEXT_PUBLIC_AUTH_PROVIDERS=
 NEXT_PUBLIC_ENABLE_EMAIL_AUTH=true
 ```
 
-- `NEXT_PUBLIC_SUPABASE_URL`: the hosted project URL, or `http://127.0.0.1:54321` locally.
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: the public publishable key, or local public anon key. This is intentionally browser-visible and is safe only when RLS is correct.
-- `NEXT_PUBLIC_SITE_URL`: the application's canonical origin, with no path or trailing slash. Use `http://localhost:3000` locally and the HTTPS production origin in production.
-- `NEXT_PUBLIC_AUTH_PROVIDERS`: a comma-separated subset of `google,facebook,apple,github,azure,discord`. The list order is the button order. Use an empty value to hide all OAuth buttons.
-- `NEXT_PUBLIC_ENABLE_EMAIL_AUTH`: `true` or `false`.
+- Set `NEXT_PUBLIC_SUPABASE_URL` to the hosted project origin or `http://127.0.0.1:54321` locally.
+- Replace `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` with your own publishable key or legacy public `anon` JWT. The build checks the key format. It cannot verify project ownership or RLS.
+- Set `NEXT_PUBLIC_SITE_URL` to the app origin. Use `http://localhost:3000` locally and HTTPS in production. Both URLs must be HTTP(S) origins without credentials, paths, query strings or fragments. A trailing slash is trimmed.
+- Leave `NEXT_PUBLIC_AUTH_PROVIDERS` empty for the default email-only setup. To enable buttons, list configured providers from `google,facebook,apple,github,azure,discord` in display order. Spaces and duplicates are ignored.
+- Set `NEXT_PUBLIC_ENABLE_EMAIL_AUTH=false` to disable the app's email forms, confirmation endpoint and email actions. To disable a login method at the Auth API as well, change the corresponding provider settings in Supabase. Keep anonymous sign-ins disabled. The app rejects anonymous sessions on protected pages.
 
 At least one login method must remain enabled. If email auth is `false`, configure at least one OAuth provider.
 
@@ -127,7 +127,9 @@ Password recovery uses same-browser PKCE. The app requests a redirect to `/auth/
 
 Direct recovery links to `/auth/confirm?token_hash=...&type=recovery` are rejected. After changing an older recovery template, discard old recovery emails and request a new one. Existing messages do not acquire the new link format.
 
-Both auth link handlers return `Cache-Control: private, no-cache, no-store, must-revalidate, max-age=0`, `Pragma: no-cache`, and `Expires: 0` on success and failure. The request proxy applies the same policy to protected and anonymous-only auth pages, even when no token refresh occurs, while preserving refreshed session cookies. Do not override these headers with CDN caching rules or enable ISR on authenticated routes; see Supabase's [SSR caching guidance](https://supabase.com/docs/guides/auth/server-side/advanced-guide#can-i-use-server-side-rendering-with-a-cdn-or-cache).
+Ordinary sign-out ends the current session. A successful password reset requests sign-out on all devices. If that request fails, the user can retry it without changing the password again. Already issued access tokens can remain valid until they expire. See [Supabase sign-out scopes](https://supabase.com/docs/reference/javascript/auth-signout).
+
+Both auth link handlers set `Referrer-Policy: no-referrer` and return `Cache-Control: private, no-cache, no-store, must-revalidate, max-age=0`, `Pragma: no-cache`, and `Expires: 0` on success and failure. The request proxy applies the same policy to protected and anonymous-only auth pages, even when no token refresh occurs, while preserving refreshed session cookies. Do not override these headers with CDN caching rules or enable ISR on authenticated routes; see Supabase's [SSR caching guidance](https://supabase.com/docs/guides/auth/server-side/advanced-guide#can-i-use-server-side-rendering-with-a-cdn-or-cache).
 
 Compare with the checked-in `supabase/templates/confirmation.html` and `supabase/templates/recovery.html`. Supabase documents the available variables in [Email Templates](https://supabase.com/docs/guides/auth/auth-email-templates). Without [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp), Supabase's hosted default sender is for evaluation: signup and recovery messages can be sent only to email addresses belonging to members of the project's Supabase team. Configure custom SMTP before testing arbitrary alternate addresses or serving real users.
 
@@ -161,8 +163,12 @@ Add only the application destinations you operate:
 http://localhost:3000/**
 https://*-your-team.vercel.app/**
 https://app.example.com/auth/callback
+https://app.example.com/auth/callback?next=%2Fdashboard
+https://app.example.com/auth/callback?next=%2Fprofile
 https://app.example.com/auth/callback?next=%2Fupdate-password
 ```
+
+OAuth uses the callback with an encoded local `next` destination. When adding another destination, test its exact callback URL against the allowlist. OAuth errors return to the login page with a localized message. The app discards raw provider error descriptions.
 
 Supabase supports wildcard patterns for preview deployments; follow its [redirect URL guide](https://supabase.com/docs/guides/auth/redirect-urls) and scope the Vercel wildcard to your team/project pattern. The wildcard only authorizes a destination—it does not make this application discover the current preview origin. Each preview that tests auth must be built with its own exact origin in `NEXT_PUBLIC_SITE_URL`, or auth testing must use a stable configured deployment. Prefer exact URLs for production. Do not add attacker-controlled domains, broad production wildcards, or token values. Signup confirmation begins at the Site URL and appends `/auth/confirm`; it does not require the social-provider callback URL.
 
@@ -187,16 +193,22 @@ Provider guides:
 
 Provider portals vary in consent screens, test-user restrictions, domain verification, privacy-policy requirements, and app review. Complete the provider's current production review/verification process before opening login to real users. A button in the starter does not make an unreviewed provider app production-ready.
 
-### Staging OAuth status — 2026-10-19
+### Staging OAuth status — 2026-11-24
 
-These results apply to the isolated site `https://login-staging.vercel.app`, not to every application created from this starter:
+These results apply to `https://login-staging.vercel.app`. The staging deployment uses `NEXT_PUBLIC_AUTH_PROVIDERS=google,facebook`.
 
-- **Google: verified.** Google is enabled in the staging Supabase project, and Vercel's Production environment for `login-staging` uses `NEXT_PUBLIC_AUTH_PROVIDERS=google`. After redeployment, the browser reached Google's account chooser; the user completed Google sign-in and confirmed access to the protected dashboard. The Google app remains in **Testing** mode with configured test users; this is not approval for public production use.
+- **Google verified on October 19.** The user completed sign-in and reached the protected dashboard. The Google app is in **Testing** mode with configured test users.
+- **Facebook verified on November 24.** The browser completed Facebook sign-in and reached the protected dashboard. Supabase recorded the Facebook sign-in. The Meta app is available to users with an app role while it is in development.
 - **Apple: awaiting Apple Developer Support.** Membership is active, but no App ID, Services ID, or signing key has been configured for this integration. An inquiry was submitted about web-only eligibility and testing before publishing a native App Store application. Apple remains disabled and real sign-in is untested pending clarification of [Apple's requirements](https://developer.apple.com/documentation/signinwithapple/configuring-your-environment-for-sign-in-with-apple).
-- **Facebook: awaiting Meta support.** Developer registration is blocked by the missing phone-verification SMS code. Facebook remains disabled and real sign-in is untested; the underlying delivery issue has not been established.
 - GitHub, Azure (Microsoft), and Discord remain optional, disabled on staging, and untested with real provider accounts.
 
-Email/password and Turnstile remain enabled, and the verified Vercel build workaround `NEXT_ENABLE_ADAPTER=0` is retained. The successful Google round trip was completed manually by the user; it is not an automated OAuth test or a fresh regression run of the email flows. See the [detailed OAuth checkpoint](docs/superpowers/plans/2026-09-12-generic-supabase-auth-starter.md#google-oauth-verified-and-provider-support-pending--2026-10-19) for deployment evidence and remaining boundaries. Provider credentials stay in Supabase; this status does not change the generic starter's defaults.
+Email/password and Turnstile are enabled on staging. The deployment uses `NEXT_ENABLE_ADAPTER=0`. See the [Google checkpoint](docs/superpowers/plans/2026-09-12-generic-supabase-auth-starter.md#google-oauth-verified-and-provider-support-pending--2026-10-19) and [Facebook checkpoint](docs/superpowers/plans/2026-09-12-generic-supabase-auth-starter.md#facebook-oauth-verified--2026-11-24) for the scope of the browser tests.
+
+#### Facebook sign-in when the email field is missing
+
+If Supabase reports `Error getting user email from external provider`, select the same Meta app in Graph API Explorer. Use the same user token for `GET /me/permissions` and `GET /me?fields=id,email`. A granted `email` permission allows the app to ask for the address. The second query shows whether Facebook actually returns it.
+
+For the staging test profile, selecting a confirmed address as the primary email under **Facebook Settings → Notifications → Email** restored the `email` field. This result applies to the tested profile. Supabase's **Allow users without an email** setting was off for the successful staging test. [Supabase issue with similar reports](https://github.com/supabase/auth/issues/1791#issuecomment-3406564184)
 
 ## 7. Run the app and customize it
 
@@ -242,7 +254,7 @@ npm run build
 
 `npm run verify` runs that same sequence. CI uses inert public values and no repository secrets.
 
-Check dependencies with `npm audit --omit=dev` and `npm audit`. The locked production dependencies were updated for the October 2026 security advisories. The Next.js ESLint plugin still pulls in the development-only `fast-glob → micromatch → braces` chain, for which the current audit has no compatible upstream fix. Do not run lint on untrusted checkouts/patterns, and recheck for an upstream fix before each release. This exception does not apply to the production runtime; do not use `npm audit fix --force` to downgrade Next.js tooling to a different major version.
+CI also runs `npm audit --omit=dev --audit-level=high` on pushes and pull requests. Run `npm audit` locally to include development dependencies. In GitHub Actions, manually running **CI → Run workflow** also starts local Supabase and runs the database and Chromium suites. These checks use a local mail server and have CAPTCHA disabled. Repeat real provider and Turnstile tests on your own staging deployment.
 
 On a host where Turbopack's production build is blocked by sandbox process/network restrictions, use the supplemental Webpack check:
 
@@ -338,7 +350,7 @@ This rule reduces application-side abuse only once enforcement is explicitly ena
 - The isolated hosted application at `https://login-staging.vercel.app` was rebuilt with `NEXT_ENABLE_ADAPTER=0`. The user confirmed a real password login after CAPTCHA and access to the dashboard on the updated deployment. Real signup/confirmation and password recovery had passed earlier; their email round trips were not repeated after this rebuild.
 - Missing-CAPTCHA submissions to all three email Server Actions returned `captcha_failed` with a CAPTCHA field error before creating a Supabase client. A direct Supabase password-login request without CAPTCHA also returned HTTP 400 / `captcha_failed`. Anonymous dashboard and profile requests redirected to login.
 - With explicit user approval, exactly 61 synthetic login submissions ran within one minute in edge region `cdg1`, without CAPTCHA. CDN records showed 60 `allow` actions followed by one `log`; the rule-specific exceedance counter increased from zero to one. All 61 submissions stopped at application validation, with no Supabase Auth requests, created users, or sent emails. HTTP 200 was only the Server Action transport status, not successful authentication.
-- The live rule remained at 60 requests per IP per 60 seconds in **Log** mode, with no unpublished changes. This proves observation on the tested deployment, not enforced blocking or production readiness. At that checkpoint, live OAuth testing was still pending; the later Google result is recorded in [Staging OAuth status](#staging-oauth-status--2026-10-19). A verified SMTP sending domain for other recipients and release-time security/dependency review remain separate work.
+- The live rule remained at 60 requests per IP per 60 seconds in **Log** mode, with no unpublished changes. This proves observation on the tested deployment, not enforced blocking or production readiness. At that checkpoint, live OAuth testing was still pending; the later Google result is recorded in [Staging OAuth status](#staging-oauth-status--2026-11-24). A verified SMTP sending domain for other recipients and release-time security/dependency review remain separate work.
 
 The detailed comparison, rollout, cleanup, and verification boundaries are recorded in the [implementation checkpoint](docs/superpowers/plans/2026-09-12-generic-supabase-auth-starter.md#verified-legacy-builder-and-staging-waf-counter--2026-10-16-utc). Reproduce exceedance tests only with explicit approval and safe synthetic inputs that stop before the Auth API; do not repeat them automatically or consume real email quotas.
 

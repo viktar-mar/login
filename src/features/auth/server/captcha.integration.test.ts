@@ -3,16 +3,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, expect, it, vi } from "vitest";
 
-vi.hoisted(() => {
-  Object.assign(process.env, {
-    NEXT_PUBLIC_SUPABASE_URL: "https://project.example",
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_key",
-    NEXT_PUBLIC_SITE_URL: "https://app.example",
-    NEXT_PUBLIC_AUTH_PROVIDERS: "",
-    NEXT_PUBLIC_ENABLE_EMAIL_AUTH: "true",
-  });
-});
-
 import { authConfig } from "@/config/auth";
 import {
   sendPasswordRecovery,

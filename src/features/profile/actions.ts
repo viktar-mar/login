@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { getVerifiedIdentity } from "@/lib/auth/verified-identity";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { profileSchema } from "./schema";
@@ -19,7 +20,7 @@ export async function updateProfileAction(
     return {
       status: "error",
       code: "validation",
-      fieldErrors: parsed.error.flatten().fieldErrors,
+      fieldErrors: z.flattenError(parsed.error).fieldErrors,
     };
   }
 

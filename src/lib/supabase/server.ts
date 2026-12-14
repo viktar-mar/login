@@ -3,7 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { publicEnv } from "@/config/env";
 
-export async function createServerSupabaseClient(): Promise<SupabaseClient> {
+export async function createServerSupabaseClient({
+  readOnly = false,
+}: { readOnly?: boolean } = {}): Promise<SupabaseClient> {
   const cookieStore = await cookies();
 
   return createServerClient(
@@ -15,14 +17,12 @@ export async function createServerSupabaseClient(): Promise<SupabaseClient> {
           return cookieStore.getAll();
         },
         setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
-            });
-          } catch {
-            // Server Components cannot write cookies. The request proxy
-            // refreshes them before rendering instead.
-          }
+          // Proxy refreshes cookies before rendering. Actions and route handlers
+          // must surface failed writes instead of claiming the login succeeded.
+          if (readOnly) return;
+          cookiesToSet.forEach(({ name, value, options }) => {
+            cookieStore.set(name, value, options);
+          });
         },
       },
     },

@@ -35,6 +35,7 @@ describe("getVerifiedIdentity", () => {
     ["missing", { email: "reader@example.com" }],
     ["empty", { sub: "" }],
     ["non-string", { sub: 42 }],
+    ["anonymous", { sub: "guest", is_anonymous: true }],
   ])("returns null for a %s subject claim", async (_name, claims) => {
     expect(await getVerifiedIdentity(claimsClient(claims))).toBeNull();
   });

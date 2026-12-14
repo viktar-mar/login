@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type ComponentType } from "react";
+import { useActionState, type ComponentType } from "react";
 import {
   FaApple,
   FaDiscord,
@@ -44,17 +44,10 @@ export function OAuthButtons({
   next,
 }: OAuthButtonsProps) {
   const { dictionary } = useDictionary();
-  const [state, setState] = useState<AuthActionState>(initialState);
-  const [pending, startTransition] = useTransition();
+  const [state, submit, pending] = useActionState(oauthAction, initialState);
 
   if (providers.length === 0) {
     return null;
-  }
-
-  function submit(formData: FormData) {
-    startTransition(async () => {
-      setState(await oauthAction(initialState, formData));
-    });
   }
 
   return (
