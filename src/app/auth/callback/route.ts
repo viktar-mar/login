@@ -3,6 +3,8 @@ import { authLinkRedirect } from "@/lib/auth/link-redirect";
 import { safeNextPath } from "@/lib/navigation/safe-next";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
+export { authLinkHead as HEAD } from "@/lib/auth/link-redirect";
+
 const invalidLink = "/login?error=invalid_link";
 
 export async function GET(request: Request) {

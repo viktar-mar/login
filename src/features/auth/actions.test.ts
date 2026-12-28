@@ -83,6 +83,22 @@ beforeEach(() => {
   );
 });
 
+it.each(["loginAction", "oauthAction", "updatePasswordAction"] as const)(
+  "rejects a malformed %s payload before creating a client",
+  async (action) => {
+    const result = await actions[action](idle, null as unknown as FormData);
+    expect(result.status).toBe("error");
+    expect(createServerSupabaseClient).not.toHaveBeenCalled();
+  },
+);
+
+it("rejects ambiguous provider submissions", async () => {
+  const data = formData({ provider: "azure" });
+  data.append("provider", "google");
+  expect((await actions.oauthAction(idle, data)).status).toBe("error");
+  expect(createServerSupabaseClient).not.toHaveBeenCalled();
+});
+
 describe("auth server actions", () => {
   it.each(["loginAction", "signupAction", "forgotPasswordAction"] as const)(
     "rejects missing CAPTCHA before any Auth call in %s",

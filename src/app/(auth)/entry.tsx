@@ -19,7 +19,7 @@ export type EntryPageProps = {
 export async function getEntryContext({ searchParams }: EntryPageProps) {
   const [params, identity, locale] = await Promise.all([
     searchParams,
-    getVerifiedIdentity(),
+    getVerifiedIdentity().catch(() => null),
     getRequestLocale(),
   ]);
   const next = safeNextPath(

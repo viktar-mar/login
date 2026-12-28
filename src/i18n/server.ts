@@ -19,6 +19,10 @@ function supportedLocale<T extends string>(
   return supported.find((locale) => locale.toLowerCase() === normalized);
 }
 
+// RFC 9110 weights range from 0 to 1 with up to three decimal places.
+const languageRange =
+  /^([a-z]{1,8}(?:-[a-z0-9]{1,8})*)(?:\s*;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/i;
+
 export function chooseLocale<T extends string>(
   cookieValue: string | undefined,
   acceptLanguage: string | null,
@@ -31,36 +35,33 @@ export function chooseLocale<T extends string>(
     return fromCookie;
   }
 
-  const languageRanges = (acceptLanguage ?? "")
-    .split(",")
-    .map((entry, index) => {
-      const [tag, ...parameters] = entry.trim().split(";");
-      const quality = parameters.find((parameter) =>
-        parameter.trim().startsWith("q="),
-      );
-      const weight = quality ? Number.parseFloat(quality.trim().slice(2)) : 1;
+  // Check enabled prefixes directly. Repeatedly shortening a long browser
+  // range and joining its subtags would copy the same text many times.
+  let selected = fallback;
+  let bestWeight = 0;
+  for (const entry of (acceptLanguage ?? "").split(",")) {
+    const match = languageRange.exec(entry.trim());
+    if (!match) continue;
+    const tag = match[1].toLowerCase();
+    const weight = Number(match[2] ?? 1);
+    if (weight <= bestWeight) continue;
 
-      return { tag, index, weight: Number.isFinite(weight) ? weight : 0 };
-    })
-    .filter(({ tag, weight }) => tag && tag !== "*" && weight > 0)
-    .sort(
-      (left, right) => right.weight - left.weight || left.index - right.index,
-    );
-
-  for (const { tag } of languageRanges) {
-    const subtags = tag.split("-");
-
-    while (subtags.length > 0) {
-      const match = supportedLocale(subtags.join("-"), supported);
-      if (match) return match;
-
-      subtags.pop();
-      // Do not leave an extension singleton (e.g. "x") at the end.
-      if (subtags.at(-1)?.length === 1) subtags.pop();
+    let candidate: T | undefined;
+    for (const locale of supported) {
+      const prefix = locale.toLowerCase();
+      if (
+        (tag === prefix || tag.startsWith(prefix + "-")) &&
+        (!candidate || locale.length > candidate.length)
+      )
+        candidate = locale;
+    }
+    if (candidate) {
+      selected = candidate;
+      bestWeight = weight;
     }
   }
 
-  return fallback;
+  return selected;
 }
 
 export const getRequestLocale = cache(async (): Promise<Locale> => {

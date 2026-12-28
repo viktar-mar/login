@@ -10,7 +10,7 @@ export async function generateMetadata() {
 }
 
 export default async function ProfilePage() {
-  const { supabase } = await requireUser("/profile");
+  const { supabase, userId } = await requireUser("/profile");
   const profile = await getOwnProfile(supabase).catch(() => null);
   const dictionary = getDictionary(await getRequestLocale());
 
@@ -22,7 +22,7 @@ export default async function ProfilePage() {
       <Card>
         <CardContent className="pt-6">
           {profile ? (
-            <ProfileForm profile={profile} />
+            <ProfileForm key={userId} profile={profile} owner={userId} />
           ) : (
             <Alert variant="destructive">
               {dictionary.profile.unavailable}

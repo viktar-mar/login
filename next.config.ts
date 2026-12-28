@@ -4,6 +4,11 @@ import "./src/config/env";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Query strings can contain one-time codes, action arguments contain form data.
+  logging: {
+    incomingRequests: { ignore: [/\?/] },
+    serverFunctions: false,
+  },
   async headers() {
     return [
       {

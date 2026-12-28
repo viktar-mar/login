@@ -4,7 +4,6 @@ export const en = {
     description: "Start with a secure, reusable authentication foundation.",
   },
   navigation: {
-    home: "Home",
     dashboard: "Dashboard",
     profile: "Profile",
     signOut: "Sign out",
@@ -19,7 +18,6 @@ export const en = {
     confirmPassword: "Confirm password",
     forgotPassword: "Forgot password?",
     newPassword: "New password",
-    rememberMe: "Remember me",
     noAccount: "Don't have an account?",
     haveAccount: "Already have an account?",
     sendRecoveryLink: "Send recovery link",
@@ -33,8 +31,6 @@ export const en = {
     checkEmail: "Check your email to confirm your account.",
   },
   emailConfirmation: {
-    title: "Confirm your email",
-    message: "Check your inbox and follow the confirmation link.",
     success: "Your email has been confirmed. Sign in with your password.",
   },
   passwordRecovery: {
@@ -44,7 +40,6 @@ export const en = {
   },
   passwordUpdate: {
     title: "Set a new password",
-    success: "Your password has been updated.",
   },
   captcha: {
     loading: "Loading security check…",
@@ -75,14 +70,14 @@ export const en = {
     avatarUrl: "Avatar URL",
     save: "Save changes",
     saved: "Profile updated.",
+    conflict:
+      "The profile or signed-in account has changed. Copy your edits before leaving. Reload the page to see the current profile.",
     unavailable:
       "We couldn't load your profile. Reload the page or contact support if the problem persists.",
   },
   validation: {
     reviewFields: "Review the highlighted fields and try again.",
-    emailRequired: "Enter your email address.",
     emailInvalid: "Enter a valid email address.",
-    passwordRequired: "Enter your password.",
     passwordMinLength: "Your password must be at least {min} characters.",
     passwordMismatch: "Passwords do not match.",
     displayNameTooLong: "Display name is too long.",
@@ -101,7 +96,6 @@ export const en = {
     rateLimited: "Too many attempts. Please wait before trying again.",
     generic: "Something went wrong. Please try again.",
     invalidCredentials: "Incorrect email or password.",
-    emailAlreadyRegistered: "An account already exists for this email.",
     emailNotConfirmed: "Confirm your email before signing in.",
     recoveryLinkInvalid: "This recovery link is invalid or has expired.",
     authLinkInvalid:
@@ -116,7 +110,5 @@ export const en = {
   },
   locale: {
     label: "Language",
-    en: "English",
-    ru: "Russian",
   },
 };

@@ -11,7 +11,7 @@ export async function getOwnProfile(
   // The explicit owner filter supplements the mandatory database RLS policy.
   const { data, error } = await supabase
     .from("profiles")
-    .select("display_name, avatar_url")
+    .select("display_name, avatar_url, updated_at")
     .eq("id", identity.userId)
     .maybeSingle<Profile>();
 

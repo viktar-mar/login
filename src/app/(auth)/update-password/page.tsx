@@ -15,7 +15,9 @@ export async function generateMetadata() {
 export default async function UpdatePasswordPage() {
   if (!authConfig.emailEnabled) redirect("/login");
   const [identity, locale] = await Promise.all([
-    getVerifiedIdentity(undefined, { requiredAuthMethod: "recovery" }),
+    getVerifiedIdentity(undefined, { requiredAuthMethod: "recovery" }).catch(
+      () => null,
+    ),
     getRequestLocale(),
   ]);
   const dictionary = getDictionary(locale);

@@ -30,6 +30,13 @@ beforeEach(() => {
 });
 
 describe("requireUser", () => {
+  it("keeps a failed verification out of the protected render", async () => {
+    boundary.claims.mockRejectedValueOnce(new Error("verifier offline"));
+    await expect(requireUser("/profile")).rejects.toThrow(
+      "redirect:/login?next=%2Fprofile",
+    );
+  });
+
   it("returns only verified identity and the same request client", async () => {
     expect(await requireUser()).toEqual({
       supabase: client,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type InputHTMLAttributes } from "react";
+import { useEffect, useState, type InputHTMLAttributes } from "react";
 import { HiEye, HiEyeSlash } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,9 @@ export function PasswordField({
 }: PasswordFieldProps) {
   const { dictionary } = useDictionary();
   const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (props.value === "") setVisible(false);
+  }, [props.value]);
 
   return (
     <div className="space-y-2">

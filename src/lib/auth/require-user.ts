@@ -11,7 +11,7 @@ const getRenderClient = cache(() =>
 
 export async function requireUser(nextPath?: string) {
   const supabase = await getRenderClient();
-  const identity = await getVerifiedIdentity(supabase);
+  const identity = await getVerifiedIdentity(supabase).catch(() => null);
 
   if (!identity) {
     const next = safeNextPath(nextPath, siteConfig.afterLoginPath);

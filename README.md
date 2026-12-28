@@ -73,17 +73,22 @@ At least one login method must remain enabled. If email auth is `false`, configu
 
 Never place secrets in a `NEXT_PUBLIC_*` variable: Next.js sends these values to browsers and may inline them into builds. Never share or commit `.env.local`, passwords, OAuth client secrets, Supabase secret or `service_role` keys, SMTP credentials, access/refresh tokens, or output containing them. This starter needs no privileged Supabase key.
 
-## 3. Apply the database migration
+## 3. Apply the database migrations
 
-The migration at `supabase/migrations/202609120001_create_profiles.sql` creates one profile per Auth user, restricts reads and updates to that user, and prevents browser clients from inserting/deleting profiles or changing identity/timestamp columns.
+The [initial migration](supabase/migrations/202609120001_create_profiles.sql) creates a profile when an Auth user is inserted. RLS restricts reads and updates to the owner. Column grants prevent clients from changing identity and timestamps. The [guest restriction](supabase/migrations/202612140001_restrict_guest_profiles.sql) also blocks signed anonymous guests who share the `authenticated` database role. Keep guest sign-in disabled in Supabase. See [anonymous sign-ins](https://supabase.com/docs/guides/auth/auth-anonymous).
 
-For the local stack, reset to the checked-in migrations:
+A fresh local stack applies migrations at startup. For an existing local stack, apply only pending migrations and run the transactional policy tests.
 
 ```bash
-npm run supabase:reset
+npx supabase migration up --local
+npm run test:db -- --local
 ```
 
-This deletes local-only database data. For a new hosted project, follow Supabase's [database migration workflow](https://supabase.com/docs/guides/local-development/database-migrations), then run:
+Reserve `npm run supabase:reset` for disposable local data. It deletes local database contents. When adopting the starter with existing users, check for missing profiles before rollout. The trigger does not backfill old accounts. Plan a separate reviewed backfill if needed.
+
+The profile editor sends the original account and `updated_at` alongside the draft. The server verifies the active account and filters one update by verified ID and the original timestamp. A conflict keeps the draft on screen. Copy any unsaved changes before reloading. Older callers that omit both fields still update only their own profile and do not get stale-edit detection. Direct Supabase clients should use the same conditional update. Avatar URLs are stored as text. Validate again before displaying or fetching values imported from provider metadata.
+
+For a new hosted project, follow Supabase's [database migration workflow](https://supabase.com/docs/guides/local-development/database-migrations), then run:
 
 ```bash
 npx supabase login
@@ -131,7 +136,9 @@ Ordinary sign-out ends the current session. A successful password reset requests
 
 Both auth link handlers set `Referrer-Policy: no-referrer` and return `Cache-Control: private, no-cache, no-store, must-revalidate, max-age=0`, `Pragma: no-cache`, and `Expires: 0` on success and failure. The request proxy applies the same policy to protected and anonymous-only auth pages, even when no token refresh occurs, while preserving refreshed session cookies. Do not override these headers with CDN caching rules or enable ISR on authenticated routes; see Supabase's [SSR caching guidance](https://supabase.com/docs/guides/auth/server-side/advanced-guide#can-i-use-server-side-rendering-with-a-cdn-or-cache).
 
-Compare with the checked-in `supabase/templates/confirmation.html` and `supabase/templates/recovery.html`. Supabase documents the available variables in [Email Templates](https://supabase.com/docs/guides/auth/auth-email-templates). Without [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp), Supabase's hosted default sender is for evaluation: signup and recovery messages can be sent only to email addresses belonging to members of the project's Supabase team. Configure custom SMTP before testing arbitrary alternate addresses or serving real users.
+Both handlers respond to `HEAD` with 204 without verifying a link. A mail scanner that performs a full `GET` can still consume a one-time link. Test delivery with your intended mail provider. Next.js development logs skip incoming URLs with query strings and Server Function arguments. Configure production access logs, APM and error reports to exclude query strings, cookies, authorization headers and form bodies independently.
+
+Compare with the checked-in `supabase/templates/confirmation.html` and `supabase/templates/recovery.html`. Supabase documents the available variables in [Email Templates](https://supabase.com/docs/guides/auth/auth-email-templates). Without [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp), Supabase's hosted default sender is for evaluation. Signup and recovery messages can be sent only to email addresses belonging to members of the project's Supabase team. Configure custom SMTP before testing arbitrary alternate addresses or serving real users.
 
 ### Optional bot protection: Cloudflare Turnstile
 
@@ -149,6 +156,10 @@ The compact widget fits narrow forms, follows the app's language/theme, and clea
 Use [Cloudflare's official dummy keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) only for isolated local/test environments. Never install dummy keys on a real hosted Auth project or rely on them for protection. Existing local Supabase E2E tests run with CAPTCHA disabled; the unit/integration suite additionally covers enabled-mode form lifecycle and the real SDK request payload. A real hosted CAPTCHA/email round trip still requires matching real keys and an allowed SMTP recipient.
 
 ## 5. Configure URLs correctly
+
+Use the same canonical origin throughout a session. The Next.js proxy and email/OAuth link handlers build redirects from `NEXT_PUBLIC_SITE_URL`. HTTPS enables the `Secure` flag on Supabase cookies, including the PKCE verifier. The browser SDK needs access to session cookies for refresh. See the [Supabase SSR guide](https://supabase.com/docs/guides/auth/server-side/advanced-guide). Terminate TLS at a trusted proxy, enforce HTTPS at the edge and forward cookies unchanged.
+
+Server-side Supabase requests use a 15-second deadline **per HTTP attempt**, bypass the Next.js data cache and fail on HTTP redirects. Configure the direct API origin. The SDK may retry some operations. A timeout does not prove that a write failed. Reload the profile before retrying an ambiguous save. If a password change timed out, try signing in before requesting a fresh recovery link.
 
 Two kinds of redirect are easy to confuse:
 
@@ -242,7 +253,7 @@ Locale resolution uses an enabled cookie value, then weighted `Accept-Language`,
 
 ## Tests and verification
 
-The checks that need no external credentials are:
+Run these checks with Node 24 and the public configuration from section 2. A build requires valid configuration. No hosted account is needed when using the local setup.
 
 ```bash
 npm run format:check
@@ -252,7 +263,7 @@ npm run test:run
 npm run build
 ```
 
-`npm run verify` runs that same sequence. CI uses inert public values and no repository secrets.
+`npm run verify` runs that same sequence. CI uses inert public values and no repository secrets. Vitest replaces public settings with isolated fixtures. Plain TypeScript tests run in Node and TSX component tests use jsdom. To run a single group, use `npm run test:run -- --project=node` or `npm run test:run -- --project=ui`.
 
 CI also runs `npm audit --omit=dev --audit-level=high` on pushes and pull requests. Run `npm audit` locally to include development dependencies. In GitHub Actions, manually running **CI → Run workflow** also starts local Supabase and runs the database and Chromium suites. These checks use a local mail server and have CAPTCHA disabled. Repeat real provider and Turnstile tests on your own staging deployment.
 
@@ -267,7 +278,7 @@ This does not replace the required `npm run build` in CI.
 Database and browser tests require the local Supabase stack:
 
 ```bash
-npm run test:db
+npm run test:db -- --local
 npx playwright install chromium
 npm run test:e2e -- --project=chromium
 ```
@@ -278,7 +289,9 @@ On a fresh Debian/Ubuntu Linux machine or CI runner that also needs Chromium's o
 npx playwright install --with-deps chromium
 ```
 
-Before the browser suite, stop any manually running development server or other process on port 3000. Playwright deliberately starts its own app server with `reuseExistingServer: false` so the browser uses the test-specific public configuration; it will not reuse `npm run dev`. If the local health check fails because optional logging services are unhealthy, restart with `npm run supabase:start -- --exclude vector,logflare`. The browser suite uses local Mailpit and configured provider buttons; it does not need real provider credentials.
+Use a checkout with a free port 3000 for the browser suite. The [Playwright launcher](e2e/start-server.mts) checks the local Supabase endpoint, selects the public key in memory and starts its own Next.js development server on localhost. Playwright refuses to reuse an existing server. Listing the scenarios with `npm run test:e2e -- --list` works without Docker. If optional logging services prevent the local stack from starting, use `npm run supabase:start -- --exclude vector,logflare`. The suite uses local Mailpit and configured provider buttons. No real provider credentials are needed.
+
+The full Chromium flow includes two tabs editing the same profile. It creates a unique local user and messages in the local test inbox. Use a disposable stack when you need a clean run. Tracing is disabled because snapshots and network data can contain credentials. Keep failure artifacts private. Stop the project's stack with `npm run supabase:stop` when done.
 
 To see every repository script:
 

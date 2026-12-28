@@ -67,6 +67,69 @@ beforeEach(() => {
 });
 
 describe("updateProfileAction", () => {
+  const snapshot = {
+    expectedOwner: "verified-user",
+    expectedVersion: "2026-10-12T10:00:00.123456+00:00",
+  };
+
+  it("compares the loaded version atomically and returns the saved revision", async () => {
+    const updated_at = "2026-10-12T10:00:01.654321+00:00";
+    const { requests } = setup({ id: "verified-user", updated_at });
+    const result = await updateProfileAction(
+      { status: "idle" },
+      form(snapshot),
+    );
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url.searchParams.get("updated_at")).toBe(
+      "eq." + snapshot.expectedVersion,
+    );
+    expect(requests[0].url.searchParams.get("id")).toBe("eq.verified-user");
+    expect(result).toEqual({ status: "success", version: updated_at });
+  });
+
+  it("reports a conflict if another tab already saved this revision", async () => {
+    setup(null);
+    expect(
+      await updateProfileAction({ status: "idle" }, form(snapshot)),
+    ).toEqual({ status: "error", code: "conflict" });
+    expect(boundary.revalidate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ...snapshot, expectedOwner: "previous-account" },
+    { ...snapshot, expectedVersion: "invalid" },
+    { expectedOwner: "verified-user" },
+  ])(
+    "does not submit a mismatched or incomplete snapshot (case %#)",
+    async (values) => {
+      const { requests } = setup();
+      const result = await updateProfileAction(
+        { status: "idle" },
+        form({ ...values }),
+      );
+      expect(result.status).toBe("error");
+      expect(requests).toHaveLength(0);
+    },
+  );
+
+  it("rejects a missing form without attempting to write", async () => {
+    const result = await updateProfileAction(
+      { status: "idle" },
+      null as unknown as FormData,
+    );
+    expect(result.status).toBe("error");
+    expect(boundary.createClient).not.toHaveBeenCalled();
+  });
+
+  it("rejects conflicting display names before writing", async () => {
+    const { requests } = setup();
+    const data = form();
+    data.append("displayName", "Other");
+    const result = await updateProfileAction({ status: "idle" }, data);
+    expect(result.status).toBe("error");
+    expect(requests).toHaveLength(0);
+  });
+
   it("verifies claims on the write client and ignores all submitted identity and privileged fields", async () => {
     const { requests, claims } = setup();
     const result = await updateProfileAction(

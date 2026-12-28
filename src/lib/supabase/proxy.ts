@@ -6,6 +6,7 @@ import { siteConfig } from "@/config/site";
 import { privateAuthResponse } from "@/lib/auth/private-response";
 import { hasUserSubject } from "@/lib/auth/subject";
 import { safeNextPath } from "@/lib/navigation/safe-next";
+import { sessionCookieOptions, supabaseTransport } from "./options";
 
 export type AuthRoute = "protected" | "anonymous-only" | "public";
 
@@ -41,7 +42,7 @@ export function getAuthRedirect(
   const route = classifyAuthRoute(request.nextUrl.pathname);
 
   if (route === "protected" && !hasUserSubject(claims)) {
-    const loginUrl = new URL("/login", request.url);
+    const loginUrl = new URL("/login", publicEnv.siteUrl);
     const requestedPath = safeNextPath(
       `${request.nextUrl.pathname}${request.nextUrl.search}`,
       siteConfig.afterLoginPath,
@@ -57,10 +58,10 @@ export function getAuthRedirect(
         next.length === 1 ? next[0] : undefined,
         siteConfig.afterLoginPath,
       ),
-      request.url,
+      publicEnv.siteUrl,
     );
     return classifyAuthRoute(destination.pathname) === "anonymous-only"
-      ? new URL(siteConfig.afterLoginPath, request.url)
+      ? new URL(siteConfig.afterLoginPath, publicEnv.siteUrl)
       : destination;
   }
 
@@ -83,6 +84,13 @@ function applySessionWrites(
 export async function updateSupabaseSession(
   request: NextRequest,
 ): Promise<NextResponse> {
+  // The link handlers own their cookie lifecycle. A refresh here could replace
+  // the callback's new session or mutate an unrelated visitor's session.
+  const { pathname } = request.nextUrl;
+  if (pathname === "/auth/confirm" || pathname === "/auth/callback") {
+    return NextResponse.next();
+  }
+
   const sessionCookies: CookieWrite[] = [];
   const sessionHeaders = new Map<string, string>();
   let response = NextResponse.next({ request });
@@ -91,6 +99,8 @@ export async function updateSupabaseSession(
     publicEnv.supabaseUrl,
     publicEnv.supabasePublishableKey,
     {
+      global: supabaseTransport,
+      cookieOptions: sessionCookieOptions,
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -111,8 +121,11 @@ export async function updateSupabaseSession(
     },
   );
 
-  const { data, error } = await supabase.auth.getClaims();
-  const redirectUrl = getAuthRedirect(request, error ? null : data?.claims);
+  const result = await supabase.auth.getClaims().catch(() => null);
+  const redirectUrl = getAuthRedirect(
+    request,
+    result?.error ? null : result?.data?.claims,
+  );
 
   if (!redirectUrl) {
     return classifyAuthRoute(request.nextUrl.pathname) === "public"

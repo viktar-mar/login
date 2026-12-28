@@ -143,6 +143,7 @@ it("retains only the email after a recoverable login failure", async () => {
 
   const email = screen.getByLabelText("Email address");
   const password = screen.getByLabelText("Password");
+  await user.click(screen.getByRole("button", { name: "Show password" }));
   await user.type(email, "reader@example.com");
   await user.type(password, "correct-horse-battery-staple");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -152,6 +153,7 @@ it("retains only the email after a recoverable login failure", async () => {
   );
   expect(email).toHaveValue("reader@example.com");
   expect(password).toHaveValue("");
+  expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
 });
 
 it("associates localized field errors with their inputs", async () => {
@@ -233,6 +235,8 @@ it("disables submission while the selected action is pending", async () => {
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled(),
   );
+  expect(screen.getByLabelText("Email address")).toHaveAttribute("readonly");
+  expect(screen.getByLabelText("Password")).toHaveAttribute("readonly");
   finish({ status: "idle" });
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled(),

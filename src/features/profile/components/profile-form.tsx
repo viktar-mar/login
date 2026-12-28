@@ -12,12 +12,33 @@ import { useDictionary } from "@/i18n/provider";
 
 const initialState: ProfileActionState = { status: "idle" };
 
-export function ProfileForm({ profile }: { profile: Profile }) {
+export function ProfileForm({
+  profile,
+  owner,
+}: {
+  profile: Profile;
+  owner: string;
+}) {
   const { dictionary } = useDictionary();
   const baseId = useId();
   const [displayName, setDisplayName] = useState(profile.display_name ?? "");
   const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url ?? "");
-  const [state, formAction] = useActionState(updateProfileAction, initialState);
+  // An unrelated server render must not advance the version of an unsaved draft.
+  const [version, setVersion] = useState(profile.updated_at);
+  const [edited, setEdited] = useState(false);
+  const [state, formAction, pending] = useActionState(
+    async (previous: ProfileActionState, data: FormData) => {
+      const result = await updateProfileAction(previous, data);
+      if (result.status === "success") {
+        if (result.version) setVersion(result.version);
+        setDisplayName((value) => value.trim());
+        setAvatarUrl((value) => value.trim());
+      }
+      setEdited(false);
+      return result;
+    },
+    initialState,
+  );
   const errors = state.status === "error" ? state.fieldErrors : undefined;
   const nameError = errors?.displayName
     ? errors.displayName.includes("too_long")
@@ -33,10 +54,13 @@ export function ProfileForm({ profile }: { profile: Profile }) {
   return (
     <form
       action={formAction}
+      onChange={() => setEdited(true)}
       className="space-y-5"
       aria-label={dictionary.profile.title}
     >
-      {state.status === "success" ? (
+      <input type="hidden" name="expectedOwner" value={owner} />
+      <input type="hidden" name="expectedVersion" value={version} />
+      {state.status === "success" && !edited && !pending ? (
         <Alert role="status">{dictionary.profile.saved}</Alert>
       ) : null}
       {state.status === "error" ? (
@@ -51,6 +75,8 @@ export function ProfileForm({ profile }: { profile: Profile }) {
                 {dictionary.auth.signIn}
               </Link>
             </>
+          ) : state.code === "conflict" ? (
+            dictionary.profile.conflict
           ) : state.code === "validation" ? (
             dictionary.validation.reviewFields
           ) : (
@@ -63,6 +89,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
         <Input
           id={nameId}
           name="displayName"
+          readOnly={pending}
           autoComplete="nickname"
           required
           maxLength={100}
@@ -82,6 +109,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
         <Input
           id={avatarId}
           name="avatarUrl"
+          readOnly={pending}
           type="url"
           maxLength={2048}
           value={avatarUrl}

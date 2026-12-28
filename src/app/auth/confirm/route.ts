@@ -2,6 +2,9 @@ import { createClient } from "@supabase/supabase-js";
 import { authConfig } from "@/config/auth";
 import { publicEnv } from "@/config/env";
 import { authLinkRedirect } from "@/lib/auth/link-redirect";
+import { supabaseTransport } from "@/lib/supabase/options";
+
+export { authLinkHead as HEAD } from "@/lib/auth/link-redirect";
 
 // Recovery uses the PKCE callback so its verified session retains recovery AMR.
 const invalidLink = "/login?error=invalid_link";
@@ -30,6 +33,7 @@ export async function GET(request: Request) {
       publicEnv.supabaseUrl,
       publicEnv.supabasePublishableKey,
       {
+        global: supabaseTransport,
         auth: {
           persistSession: false,
           autoRefreshToken: false,

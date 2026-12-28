@@ -189,6 +189,18 @@ test("auth redirects suppress the referrer and sign-in cannot be framed cross-or
   expect(login.headers()["cache-control"]).toContain("no-store");
 });
 
+for (const path of ["/auth/confirm", "/auth/callback"]) {
+  test(`HEAD probes to ${path} leave one-time links alone`, async ({
+    request,
+  }) => {
+    const response = await request.head(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(204);
+    expect(response.headers()["cache-control"]).toContain("no-store");
+    expect(response.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(response.headers()["location"]).toBeUndefined();
+  });
+}
+
 async function latestConfirmationLink(
   request: APIRequestContext,
   email: string,
@@ -307,12 +319,23 @@ test("local email signup, profile persistence, logout, login and password recove
     .getByRole("link", { name: "Profile", exact: true })
     .click();
   await expect(page).toHaveURL("http://localhost:3000/profile");
+  const staleTab = await page.context().newPage();
+  await staleTab.goto("/profile");
+  await staleTab
+    .getByLabel("Display name", { exact: true })
+    .fill("Stale draft");
   await page.getByLabel("Display name", { exact: true }).fill("Browser Tester");
   await page
     .getByLabel("Avatar URL", { exact: true })
     .fill("https://example.test/avatar.png");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Profile updated.");
+  await staleTab.getByRole("button", { name: "Save changes" }).click();
+  await expect(staleTab.getByRole("main").getByRole("alert")).toContainText(
+    "Reload",
+  );
+  await expect(staleTab.getByLabel("Display name")).toHaveValue("Stale draft");
+  await staleTab.close();
   await page.reload();
   await expect(page.getByLabel("Display name", { exact: true })).toHaveValue(
     "Browser Tester",

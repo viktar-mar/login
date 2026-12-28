@@ -6,7 +6,7 @@ export function hasUserSubject(
 ): claims is Partial<JwtPayload> & { sub: string } {
   return (
     typeof claims?.sub === "string" &&
-    claims.sub.length > 0 &&
-    claims.is_anonymous !== true
+    claims.sub.trim().length > 0 &&
+    (claims.is_anonymous === undefined || claims.is_anonymous === false)
   );
 }

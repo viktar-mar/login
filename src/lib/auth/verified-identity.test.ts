@@ -34,6 +34,8 @@ describe("getVerifiedIdentity", () => {
   it.each([
     ["missing", { email: "reader@example.com" }],
     ["empty", { sub: "" }],
+    ["whitespace", { sub: "  " }],
+    ["non-boolean guest flag", { sub: "guest", is_anonymous: "true" }],
     ["non-string", { sub: 42 }],
     ["anonymous", { sub: "guest", is_anonymous: true }],
   ])("returns null for a %s subject claim", async (_name, claims) => {

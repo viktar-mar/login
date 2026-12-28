@@ -10,6 +10,12 @@ export const profileSchema = z.object({
     .transform((value) => value || null)
     .refine((value) => {
       if (value === null) return true;
+      // URL() repairs missing slashes and strips embedded line breaks.
+      if (
+        !/^https?:\/\/[^/\\]/i.test(value) ||
+        /[\\\s\u0000-\u001f\u007f]/.test(value)
+      )
+        return false;
       try {
         const url = new URL(value);
         return (

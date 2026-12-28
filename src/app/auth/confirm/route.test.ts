@@ -59,6 +59,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("GET /auth/confirm", () => {
+  it("bounds verification time and refuses to forward the request on redirects", async () => {
+    await GET(new Request(confirmationUrl));
+    const init = authFetch.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(init.redirect).toBe("error");
+    expect(init.cache).toBe("no-store");
+  });
+
   it("does not consume an email token when email auth is disabled", async () => {
     authConfig.emailEnabled = false;
     try {

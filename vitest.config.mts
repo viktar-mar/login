@@ -6,7 +6,26 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     exclude: [...configDefaults.exclude, "e2e/**", ".superpowers/**"],
-    environment: "jsdom",
+    // Keep isolation, but only initialize a DOM for component suites.
+    maxWorkers: 2,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          exclude: ["**/*.{jsx,tsx}"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "ui",
+          environment: "jsdom",
+          include: ["**/*.{test,spec}.{jsx,tsx}"],
+        },
+      },
+    ],
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
     restoreMocks: true,

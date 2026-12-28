@@ -14,6 +14,7 @@ vi.mock("@supabase/ssr", () => ({
 vi.mock("@/config/env", () => ({
   publicEnv: {
     supabaseUrl: "https://project.example",
+    siteUrl: "https://app.example",
     supabasePublishableKey: "sb_publishable_test_key",
   },
 }));
@@ -94,6 +95,16 @@ describe("classifyAuthRoute", () => {
 });
 
 describe("getAuthRedirect", () => {
+  it.each([
+    ["/profile", null, "/login?next=%2Fprofile"],
+    ["/login?next=/profile", { sub: "member" }, "/profile"],
+  ] as const)("uses the canonical origin for %s", (path, claims, target) => {
+    const request = new NextRequest("http://internal.example" + path);
+    expect(getAuthRedirect(request, claims)?.href).toBe(
+      "https://app.example" + target,
+    );
+  });
+
   it.each(["/login", "/signup"])(
     "honors the same safe continuation on %s as the page",
     (path) => {
@@ -150,6 +161,43 @@ describe("getAuthRedirect", () => {
 });
 
 describe("updateSupabaseSession", () => {
+  it("denies a protected request if the verifier throws without leaking details", async () => {
+    vi.mocked(createServerClient).mockReturnValue({
+      auth: {
+        getClaims: async () => {
+          throw new Error("verifier offline");
+        },
+      },
+    } as never);
+    const response = await updateSupabaseSession(
+      new NextRequest("https://app.example/profile"),
+    );
+    expect(response.headers.get("location")).toBe(
+      "https://app.example/login?next=%2Fprofile",
+    );
+    expect(response.headers.get("cache-control")).toContain("no-store");
+  });
+
+  it.each(["/auth/confirm", "/auth/callback"])(
+    "does not refresh an unrelated session before %s",
+    async (path) => {
+      arrangeClaims({ sub: "existing" });
+      const response = await updateSupabaseSession(
+        new NextRequest("https://app.example" + path),
+      );
+      expect(response.cookies.getAll().length).toBe(0);
+      expect(response.headers.get("location")).toBeNull();
+    },
+  );
+
+  it("requests secure cookies when refreshing an HTTPS session", async () => {
+    arrangeClaims({ sub: "member" });
+    await updateSupabaseSession(new NextRequest("https://app.example/profile"));
+    expect(
+      vi.mocked(createServerClient).mock.calls[0][2].cookieOptions?.secure,
+    ).toBe(true);
+  });
+
   it("never replays a protected POST as a POST to the login form", async () => {
     arrangeClaims(null, false);
     const response = await updateSupabaseSession(

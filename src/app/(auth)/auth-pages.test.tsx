@@ -59,6 +59,24 @@ beforeEach(() => {
 });
 
 describe("authentication pages", () => {
+  it("keeps login available when claims verification throws", async () => {
+    dependencies.getVerifiedIdentity.mockRejectedValueOnce(
+      new Error("verifier offline"),
+    );
+    render(await LoginPage({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByLabelText("Email address")).toBeVisible();
+    expect(screen.queryByText("verifier offline")).not.toBeInTheDocument();
+  });
+
+  it("withholds the reset form when claims verification throws", async () => {
+    dependencies.getVerifiedIdentity.mockRejectedValueOnce(
+      new Error("verifier offline"),
+    );
+    render(await UpdatePasswordPage());
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.queryByLabelText("New password")).not.toBeInTheDocument();
+  });
+
   it("redirects email-only routes when a site offers only OAuth", async () => {
     authConfig.emailEnabled = false;
     try {

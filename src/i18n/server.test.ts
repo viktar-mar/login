@@ -26,6 +26,30 @@ it("falls back to an enabled language if the configured default was disabled", a
 });
 
 describe("chooseLocale", () => {
+  it.each([
+    "ru;q=2",
+    "ru;q=0.8oops",
+    "ru;q=0.9999",
+    "ru;Q=0",
+    "ru-",
+    "ru;other",
+  ])("ignores the invalid or excluded range %s", (range) => {
+    expect(
+      chooseLocale(undefined, range + ", en;q=0.2", ["ru", "en"], "en"),
+    ).toBe("en");
+  });
+
+  it("uses header order on tied weights and the longest enabled prefix", () => {
+    expect(
+      chooseLocale(
+        undefined,
+        "ZH-Hant-TW;q=0.5,ru;q=0.5",
+        ["zh", "ru", "zh-Hant"],
+        "ru",
+      ),
+    ).toBe("zh-Hant");
+  });
+
   it("uses an enabled intermediate language subtag before falling back", () => {
     expect(
       chooseLocale(undefined, "zh-Hant-TW,en;q=0.5", ["en", "zh-Hant"], "en"),

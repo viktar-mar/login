@@ -39,6 +39,14 @@ async function prepareForm<T>(
     };
   }
 
+  if (
+    !(formData instanceof FormData) ||
+    ["provider", "email", "password", "confirmPassword", "captchaToken"].some(
+      (name) => formData.getAll(name).length > 1,
+    )
+  ) {
+    return { ok: false, state: { status: "error", code: "unexpected" } };
+  }
   const fields = Object.fromEntries(formData);
   if (formData.getAll("next").length > 1) delete fields.next;
   const parsed = schema.safeParse(fields);

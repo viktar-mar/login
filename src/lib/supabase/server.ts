@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { publicEnv } from "@/config/env";
+import { sessionCookieOptions, supabaseTransport } from "./options";
 
 export async function createServerSupabaseClient({
   readOnly = false,
@@ -12,6 +13,8 @@ export async function createServerSupabaseClient({
     publicEnv.supabaseUrl,
     publicEnv.supabasePublishableKey,
     {
+      global: supabaseTransport,
+      cookieOptions: sessionCookieOptions,
       cookies: {
         getAll() {
           return cookieStore.getAll();

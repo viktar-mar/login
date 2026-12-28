@@ -49,7 +49,7 @@ export function EmailForm({ mode, next }: EmailFormProps) {
     authConfig.captcha.provider === "turnstile" && mode !== "update";
   const sanitizedNext = safeNextPath(next, siteConfig.afterLoginPath);
   const selectedAction = actions[mode];
-  const [state, formAction] = useActionState(
+  const [state, formAction, pending] = useActionState(
     async (previousState: AuthActionState, formData: FormData) => {
       try {
         return await selectedAction(previousState, formData);
@@ -128,6 +128,7 @@ export function EmailForm({ mode, next }: EmailFormProps) {
           <Input
             id={emailId}
             name="email"
+            readOnly={pending}
             type="email"
             autoComplete="email"
             required
@@ -148,6 +149,7 @@ export function EmailForm({ mode, next }: EmailFormProps) {
         <PasswordField
           id={passwordId}
           name="password"
+          readOnly={pending}
           label={
             mode === "update"
               ? dictionary.auth.newPassword
@@ -172,6 +174,7 @@ export function EmailForm({ mode, next }: EmailFormProps) {
         <PasswordField
           id={confirmationId}
           name="confirmPassword"
+          readOnly={pending}
           label={dictionary.auth.confirmPassword}
           autoComplete="new-password"
           minLength={authConfig.passwordMinLength}

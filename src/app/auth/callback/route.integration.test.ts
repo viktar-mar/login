@@ -10,6 +10,7 @@ import { GET } from "./route";
 afterEach(() => vi.unstubAllGlobals());
 
 function setupExchange(failCookieWrite = false) {
+  const writes: { secure?: boolean }[] = [];
   const cookieJar = new Map([
     [
       "sb-project-auth-token-code-verifier",
@@ -18,7 +19,12 @@ function setupExchange(failCookieWrite = false) {
   ]);
   vi.mocked(cookies).mockResolvedValue({
     getAll: () => Array.from(cookieJar, ([name, value]) => ({ name, value })),
-    set: (name: string, value: string, options: { maxAge?: number }) => {
+    set: (
+      name: string,
+      value: string,
+      options: { maxAge?: number; secure?: boolean },
+    ) => {
+      writes.push(options);
       if (failCookieWrite) throw new Error("Cookie store is read-only");
       if (options.maxAge === 0) cookieJar.delete(name);
       else cookieJar.set(name, value);
@@ -42,8 +48,29 @@ function setupExchange(failCookieWrite = false) {
     }),
   );
   vi.stubGlobal("fetch", authFetch);
-  return { cookieJar, authFetch };
+  return { cookieJar, authFetch, writes };
 }
+
+it("stops a stalled SDK request without installing a session", async () => {
+  const { cookieJar } = setupExchange();
+  const deadline = new AbortController();
+  vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+  let cancelled = false;
+  vi.stubGlobal("fetch", async (_input: unknown, init?: RequestInit) => {
+    deadline.abort();
+    cancelled = init?.signal?.aborted === true;
+    init?.signal?.throwIfAborted();
+    throw new Error("Expected cancellation");
+  });
+  const response = await GET(
+    new Request("https://app.example/auth/callback?code=unused"),
+  );
+  expect(cancelled).toBe(true);
+  expect(cookieJar.has("sb-project-auth-token")).toBe(false);
+  expect(response.headers.get("location")).toBe(
+    "https://app.example/login?error=invalid_link",
+  );
+});
 
 it("does not redirect to a protected page if it cannot persist the session", async () => {
   const { cookieJar } = setupExchange(true);
@@ -57,7 +84,7 @@ it("does not redirect to a protected page if it cannot persist the session", asy
 });
 
 it("keeps a real SDK PKCE session exchange private while writing the session cookies", async () => {
-  const { cookieJar, authFetch } = setupExchange();
+  const { cookieJar, authFetch, writes } = setupExchange();
 
   const response = await GET(
     new Request(
@@ -66,6 +93,8 @@ it("keeps a real SDK PKCE session exchange private while writing the session coo
   );
 
   expect(authFetch).toHaveBeenCalledOnce();
+  expect(writes.length).toBeGreaterThan(0);
+  expect(writes.every((options) => options.secure)).toBe(true);
   const [url, init] = authFetch.mock.calls[0] as unknown as [
     string,
     RequestInit,

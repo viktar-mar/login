@@ -8,6 +8,7 @@ import { ProfileForm } from "./profile-form";
 const update = vi.hoisted(() => vi.fn());
 vi.mock("@/features/profile/actions", () => ({ updateProfileAction: update }));
 const profile = {
+  updated_at: "2026-12-14T10:00:00.123456+00:00",
   display_name: "Reader",
   avatar_url: "https://example.com/avatar.png",
 };
@@ -15,7 +16,7 @@ const profile = {
 function renderForm(locale: "en" | "ru" = "en") {
   return render(
     <I18nProvider locale={locale} dictionary={getDictionary(locale)}>
-      <ProfileForm profile={profile} />
+      <ProfileForm profile={profile} owner="reader" />
     </I18nProvider>,
   );
 }
@@ -46,6 +47,35 @@ it("submits changed values and announces successful persistence", async () => {
   const submitted = update.mock.calls[0][1] as FormData;
   expect(submitted.get("displayName")).toBe("New reader");
   expect(submitted.get("avatarUrl")).toBe("https://example.com/avatar.png");
+  expect(submitted.get("expectedOwner")).toBe("reader");
+  expect(submitted.get("expectedVersion")).toBe(profile.updated_at);
+});
+
+it("clears stale success on edit and sends the saved version on the next save", async () => {
+  const user = userEvent.setup();
+  const version = "2026-12-14T11:00:00.123456+00:00";
+  update.mockResolvedValue({ status: "success", version });
+  renderForm();
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByRole("status");
+  await user.type(screen.getByLabelText("Display name"), " 2");
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByRole("status");
+  expect(update.mock.calls[1][1].get("expectedVersion")).toBe(version);
+});
+
+it("keeps the draft and explains a conflict in Russian", async () => {
+  const user = userEvent.setup();
+  update.mockResolvedValue({ status: "error", code: "conflict" });
+  renderForm("ru");
+  const name = screen.getByLabelText("Отображаемое имя");
+  await user.type(name, " 2");
+  await user.click(screen.getByRole("button", { name: "Сохранить изменения" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /обновите страницу/i,
+  );
+  expect(name).toHaveValue("Reader 2");
 });
 
 it("associates Russian validation messages with their inputs and retains entered values", async () => {
@@ -152,6 +182,8 @@ it("disables saving while a profile update is pending", async () => {
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled(),
   );
+  expect(screen.getByLabelText("Display name")).toHaveAttribute("readonly");
+  expect(screen.getByLabelText("Avatar URL")).toHaveAttribute("readonly");
   finish({ status: "success" });
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled(),

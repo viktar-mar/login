@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(38);
+select plan(40);
 
 -- These assertions catch missing keys, ownership links, or disabled RLS.
 select has_table('public', 'profiles', 'profiles exists');
@@ -105,6 +105,16 @@ select set_config(
 
 set local role authenticated;
 set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
+-- Supabase guests also use the authenticated database role.
+set local request.jwt.claims = '{"is_anonymous":true,"sub":"10000000-0000-0000-0000-000000000001"}';
+select is((select count(*) from public.profiles), 0::bigint,
+  'signed guest sessions cannot read profiles even with a matching subject');
+with updated as (
+  update public.profiles set display_name = display_name returning id
+)
+select is((select count(*) from updated), 0::bigint,
+  'signed guest sessions cannot update profiles even with a matching subject');
+set local request.jwt.claims = '{}';
 select results_eq(
   $$select id from public.profiles$$,
   $$values ('10000000-0000-0000-0000-000000000001'::uuid)$$,
