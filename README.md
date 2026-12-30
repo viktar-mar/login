@@ -265,7 +265,17 @@ npm run build
 
 `npm run verify` runs that same sequence. CI uses inert public values and no repository secrets. Vitest replaces public settings with isolated fixtures. Plain TypeScript tests run in Node and TSX component tests use jsdom. To run a single group, use `npm run test:run -- --project=node` or `npm run test:run -- --project=ui`.
 
-CI also runs `npm audit --omit=dev --audit-level=high` on pushes and pull requests. Run `npm audit` locally to include development dependencies. In GitHub Actions, manually running **CI → Run workflow** also starts local Supabase and runs the database and Chromium suites. These checks use a local mail server and have CAPTCHA disabled. Repeat real provider and Turnstile tests on your own staging deployment.
+CI also runs `npm audit --omit=dev --audit-level=high` on pushes and pull requests. Run `npm audit` locally to include development dependencies. Pushes to `main` and manual **CI → Run workflow** runs also start local Supabase and run the database and Chromium suites. These checks use a local mail server and have CAPTCHA disabled. Repeat real provider and Turnstile tests on your own staging deployment.
+
+### Release the original login-staging site
+
+These settings belong to `viktar-mar/login`. Forks run tests without contacting this staging site. To deploy a copy, use your own project, migration history and release credentials.
+
+- For code-only changes, push to `main`. Vercel builds in parallel and holds the production alias until the GitHub check **verify** passes. Keep that check required under Deployment Checks in the Vercel project. Keep Git system variables enabled so the site can return its revision.
+- For changes to `supabase/migrations`, commit on a clean `main` and run `npm run release:staging` from the owner's computer with SSH, `gh`, and the Supabase CLI signed in. Keep it running through the release. Use `npm run release:staging -- --dry-run` to preview committed SQL without pushing. Append new backward-compatible migrations. Never edit previously applied SQL.
+- The command uses an isolated CLI directory. It matches two historical dashboard entries without changing the project's local link or rewriting remote history. After GitHub's **tests** job passes for the same SHA, the command applies pending migrations and records the Git tree ID in the Actions variable `STAGING_MIGRATIONS_TREE` and a commit status. Database credentials stay on the owner's machine.
+- **verify** requires the passing tests and either a matching applied tree or the owner's confirmation on that exact SHA. A plain push with new SQL waits up to 12 minutes. Run the release command on the same commit to finish. If the check timed out, retry failed jobs after applying migrations. Avoid concurrent releases.
+- **smoke** waits for the expected revision on the stable domain, checks the email form and confirms guests are redirected away from the dashboard. Failure after publication needs investigation. It does not roll back the site or the database.
 
 On a host where Turbopack's production build is blocked by sandbox process/network restrictions, use the supplemental Webpack check:
 

@@ -9,8 +9,11 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      migrations: ${{ steps.schema.outputs.tree }}
     env:
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_test_only
@@ -19,12 +22,12 @@ jobs:
       NEXT_PUBLIC_ENABLE_EMAIL_AUTH: "true"
     steps:
       - name: Check out repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - name: Use Node.js 24
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           cache: npm
@@ -51,11 +54,65 @@ jobs:
         run: npm run build
 
       - name: Run database and browser checks with local Supabase
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
         timeout-minutes: 15
         run: |
-          npx playwright install --with-deps chromium
+          ./node_modules/.bin/playwright install --with-deps chromium
           # CLI status output includes local credentials.
           npm run supabase:start -- --exclude vector,logflare,studio,postgres-meta,edge-runtime,realtime,storage-api,imgproxy,supavisor > /dev/null
           npm run test:db -- --local
           npm run test:e2e -- --project=chromium
+
+      - name: Identify the tested migrations
+        id: schema
+        run: echo "tree=$(git rev-parse HEAD:supabase/migrations)" >> "$GITHUB_OUTPUT"
+
+  # Vercel requires the existing GitHub check "verify" on this exact commit.
+  # A failed prerequisite must fail this check, even when GitHub skips a job.
+  verify:
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'verify' || 'check-only' }}
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    permissions:
+      contents: read
+      statuses: read
+    steps:
+      - name: Require all test suites
+        env:
+          RESULT: ${{ needs.tests.result }}
+        run: test "$RESULT" = success
+
+      - name: Require the tested schema on staging
+        if: github.repository == 'viktar-mar/login' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ needs.tests.outputs.migrations }}
+          APPLIED: ${{ vars.STAGING_MIGRATIONS_TREE }}
+        run: |
+          set -euo pipefail
+          [[ "$TREE" =~ ^[0-9a-f]{40}$ ]]
+          echo "For pending SQL, run npm run release:staging on the owner's Mac."
+          for attempt in {1..72}; do
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+            if [[ "$TREE" == "$APPLIED" ]]; then exit 0; fi
+            receipt=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses" \
+              --jq '[.[] | select(.creator.login == "viktar-mar" and .context == "login-staging/migrations")][0] | select(.state == "success") | .description')
+            if [[ "$receipt" == "$TREE" ]]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Staging migrations unconfirmed. Run npm run release:staging and retry the failed job."
+          exit 1
+
+  smoke:
+    needs: verify
+    if: github.repository == 'viktar-mar/login' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check the published commit, login form and guest redirect
+        run: node scripts/smoke-staging.mjs

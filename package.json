@@ -6,6 +6,7 @@
     "build": "next build",
     "build:webpack": "next build --webpack",
     "start": "next start",
+    "release:staging": "bash scripts/release-staging.sh",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
